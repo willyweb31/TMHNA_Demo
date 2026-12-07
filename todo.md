@@ -17,7 +17,7 @@ Details live in SPEC.md (scope, beats, contracts) and CLAUDE.md (rules). Tick bo
 
 ## Housekeeping (Will, now)
 - [ ] Rotate the Anthropic API key that was in `Test_Script .textClipping`; keep both `.textClipping` files out of the repo (now git-ignored)
-- [ ] Commit: (1) hosting change, (2) v3 (schema migration, seed v0.3, tests, docs, seed v0.2 deletion)
+- [x] Commit and push hosting change + v3 (12/6, `1702cb0`)
 - [ ] Optional: pgvector for local tests (Postgres 18 via Homebrew), then re-run `tests/run_tests.sh` on the unmodified schema. The RAG part already loaded cleanly on Supabase (12/6)
 
 ## Decisions needed (team)
@@ -67,6 +67,10 @@ Fleet order, RAG, reset, Will, due 12/12:
 - [ ] Control Tower: Realtime feed grouped by `run_id`, filtered by `demo_session_id`, refresh fallback
 - [ ] Control Tower: device simulator (Raymond fault, Toyota fault + truck picker), Reset. No bin-low button
 - [ ] Control Tower (stretch): weekly capacity chart that changes when the order posts (needs a read path; `s4` isn't exposed)
+- [x] UI groundwork for agents (12/6): `AGENTS.md`, mock data in `web/src/mocks/`, mock mode (`VITE_MOCK=true`, dev only), v3 text in the page stubs
+- [x] UI pass 1 with Antigravity (12/6): all screens built in mock mode; reviewed, rules OK; fixed resume_url being called after the first of two approvals
+- [ ] UI pass 2 with Antigravity, "calm down": less red, collapsed cards, hide demo controls unless ?dev=1, plain-English labels, fix overlap and wrapping bugs
+- [ ] Decide with WF4: each agent writes a one-line `summary` inside `ops.agent_runs.output` for the Control Tower feed; add to SPEC.md section 9
 - [ ] Approvals: Approve / Reject / Override (insert into `ops.approvals`, show the DB error as-is, then POST `resume_url`)
 - [ ] Approvals: evidence list, gate reasons, tier badge, dual "1 of 2" state, Realtime
 - [ ] Approvals for sales orders: lines, requested vs. confirmed date, capacity evidence

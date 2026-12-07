@@ -1,10 +1,35 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { supabase, ops } from '../lib/supabase'
+import { MOCK_MODE, MOCK_PROFILES } from '../mocks'
 
 const AuthContext = createContext(null)
 
-// Holds the Supabase session and the signed-in user's row from ops.profiles.
+// Mock mode (dev server only): any password signs in as the chosen demo persona.
+// No real session exists, so nothing here can reach Supabase.
+function MockAuthProvider({ children }) {
+  const [profile, setProfile] = useState(null)
+  const value = {
+    session: profile ? { user: { id: profile.user_id, email: profile.email }, mock: true } : null,
+    profile,
+    loading: false,
+    profileError: null,
+    signIn: async (email) => {
+      const p = MOCK_PROFILES.find((u) => u.email === email)
+      if (!p) return { error: { message: 'Mock mode: pick one of the demo personas.' } }
+      setProfile(p)
+      return { error: null }
+    },
+    signOut: async () => setProfile(null),
+  }
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
 export function AuthProvider({ children }) {
+  return MOCK_MODE ? <MockAuthProvider>{children}</MockAuthProvider> : <RealAuthProvider>{children}</RealAuthProvider>
+}
+
+// Holds the Supabase session and the signed-in user's row from ops.profiles.
+function RealAuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [sessionReady, setSessionReady] = useState(false)
   const [profile, setProfile] = useState(null)

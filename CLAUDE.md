@@ -49,6 +49,7 @@ The prototype proves one claim: one governed agent layer can act on S/4HANA from
 - Export every n8n workflow as JSON into `n8n/` after each working change. That is the rollback plan.
 - Secrets live in n8n credentials only. The Render static site holds only `VITE_` vars, which are public by design; the Supabase service key and LLM keys never go in the frontend.
 - No Toyota or Raymond logos. Text wordmark "TMHNA Agent Console".
+- Other coding agents (Codex, Antigravity) follow `AGENTS.md`: one agent at a time, no agent commits; Will reviews `git diff` and commits. UI work can run on mock data (`VITE_MOCK=true`, dev server only).
 
 ## Next tasks
 See **todo.md** for the full checklist (owners, due dates, decisions). Keep it current: tick items off when they're done.

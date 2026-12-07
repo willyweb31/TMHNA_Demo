@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import RequireAuth from './auth/RequireAuth'
 import Header from './components/Header'
 import Login from './pages/Login'
@@ -18,6 +18,7 @@ function Shell() {
 }
 
 export default function App() {
+  const { search } = useLocation()
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -26,7 +27,7 @@ export default function App() {
         <Route path="/control-tower" element={<ControlTower />} />
         <Route path="/approvals" element={<Approvals />} />
       </Route>
-      <Route path="*" element={<Navigate to="/assistant" replace />} />
+      <Route path="*" element={<Navigate to={`/assistant${search}`} replace />} />
     </Routes>
   )
 }

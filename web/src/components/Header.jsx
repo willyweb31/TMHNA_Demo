@@ -1,34 +1,90 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { PERSONA_LABELS } from '../lib/personas'
-
-const money = (n) => Number(n).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+import { formatMoney, isDevMode } from '../lib/format'
+import { useMockDemo } from '../lib/mockStore'
+import { MOCK_MODE, MOCK_PROFILES } from '../mocks'
 
 export default function Header() {
-  const { profile, signOut } = useAuth()
+  const { profile, signIn, signOut } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const mockSnap = useMockDemo()
+  const devChrome = isDevMode(location.search)
+
+  const awaitingCount = MOCK_MODE
+    ? mockSnap.proposals.filter((p) => p.status === 'awaiting_approval').length
+    : null
 
   async function switchPersona() {
     await signOut()
-    navigate('/login', { replace: true })
+    navigate({ pathname: '/login', search: location.search }, { replace: true })
+  }
+
+  async function handleQuickSwitch(e) {
+    const email = e.target.value
+    if (!email) return
+    await signIn(email, 'mock')
   }
 
   return (
     <header className="header">
-      <div className="wordmark">TMHNA Agent Console</div>
-      <nav>
-        <NavLink to="/assistant">Assistant</NavLink>
-        <NavLink to="/control-tower">Control Tower</NavLink>
-        <NavLink to="/approvals">Approvals</NavLink>
+      <div className="header-brand">
+        <div className="wordmark">TMHNA Agent Console</div>
+        {MOCK_MODE && devChrome && <span className="mock-pill">Mock Mode</span>}
+      </div>
+
+      <nav aria-label="Primary navigation">
+        <NavLink to={`/assistant${location.search}`}>Assistant</NavLink>
+        <NavLink to={`/approvals${location.search}`}>
+          Approvals
+          {awaitingCount != null && awaitingCount > 0 && (
+            <span className="nav-count" title="Proposals awaiting human approval">
+              {awaitingCount}
+            </span>
+          )}
+        </NavLink>
+        <NavLink to={`/control-tower${location.search}`}>Control Tower</NavLink>
       </nav>
+
       {profile && (
         <div className="who">
-          <span>{profile.display_name}</span>
-          <span className="badge">{PERSONA_LABELS[profile.persona] ?? profile.persona}</span>
-          {profile.can_approve && <span className="muted-light">limit {money(profile.approval_limit)}</span>}
-          <button type="button" className="btn-ghost" onClick={switchPersona}>
-            Switch persona
-          </button>
+          <div className="who-identity">
+            <span className="who-name">{profile.display_name}</span>
+            <span className="badge">{PERSONA_LABELS[profile.persona] ?? profile.persona}</span>
+            <span className="muted-light num nowrap">
+              {profile.can_approve
+                ? `Limit ${formatMoney(profile.approval_limit)}`
+                : profile.business_partner
+                  ? `Dealer ${profile.business_partner}`
+                  : 'No approval authority'}
+            </span>
+          </div>
+
+          {MOCK_MODE ? (
+            <>
+              <select
+                aria-label="Switch demo persona"
+                className="persona-select"
+                value={profile.email ?? ''}
+                onChange={handleQuickSwitch}
+              >
+                {MOCK_PROFILES.map((u) => (
+                  <option key={u.email} value={u.email}>
+                    {PERSONA_LABELS[u.persona] ?? u.persona} (
+                    {u.can_approve ? formatMoney(u.approval_limit) : 'No approve'})
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn-ghost" onClick={switchPersona}>
+                Sign out
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn-ghost" onClick={switchPersona}>
+              Switch persona
+            </button>
+          )}
         </div>
       )}
     </header>
