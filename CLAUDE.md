@@ -11,7 +11,7 @@ The prototype proves one claim: one governed agent layer can act on S/4HANA from
 ## Stack
 - **n8n**: Kelley's shared server at https://agentic.kelley.iu.edu (smoke-tested 12/6: public webhooks, Supabase via session pooler, Claude tool calling and Wait resume all work)
 - **Supabase**: mock S/4 system of record, governance layer, knowledge graph, pgvector RAG, Auth, Realtime
-- **Frontend**: Vite + React static site on Render (free, never sleeps). Render hosts only this. supabase-js for auth, reads, approvals and Realtime; `fetch` to n8n webhooks for actions
+- **Frontend**: Vite + React static site on **Vercel** (decided 12/7, replaces Render; `web/vercel.json`). Locally: `cd web && npm run dev` on port 5173 (strict). supabase-js for auth, reads, approvals and Realtime; `fetch` to n8n webhooks for actions
 - **LLM**: temperature 0, pinned versions. Models proposed: Sonnet 5.5 orchestrators, Haiku 5.5 workers, OpenAI text-embedding-3-small, pending team sign-off
 - Deck framing: "prototype in n8n, production on SAP BTP (Integration Suite + API Management)"
 
@@ -19,7 +19,7 @@ The prototype proves one claim: one governed agent layer can act on S/4HANA from
 - Shared server: prefix every webhook path with `tmhna/` (full URL `https://agentic.kelley.iu.edu/webhook/tmhna/...`).
 - Port `:5678` is blocked from outside IU. WF9 stores `resume_url` with `:5678` removed (needed until the admin sets `WEBHOOK_URL`).
 - Supabase credentials go through the Supavisor session pooler; the Postgres user is `<role>.<project-ref>`.
-- Set allowed CORS origins on browser-called webhooks to the static site URL.
+- Allowed Origins on browser-called webhooks (WF4 chat, WF1 telemetry x2, WF10 reset) = the Vercel production URL plus `http://localhost:5173,http://127.0.0.1:5173`. Vercel preview URLs change per deploy, so they are not allowed; test previews locally.
 - We don't control server env vars or restarts, so the JSON exports in `n8n/` are the rollback plan.
 
 ## Database rules (schema v0.2 + migration 001 = v0.3)
@@ -49,7 +49,7 @@ The prototype proves one claim: one governed agent layer can act on S/4HANA from
 
 ## Repo conventions
 - Export every n8n workflow as JSON into `n8n/` after each working change. That is the rollback plan.
-- Secrets live in n8n credentials only. The Render static site holds only `VITE_` vars, which are public by design; the Supabase service key and LLM keys never go in the frontend.
+- Secrets live in n8n credentials only. The Vercel project holds only `VITE_` vars, which are public by design; the Supabase service key and LLM keys never go in the frontend.
 - No Toyota or Raymond logos. Text wordmark "TMHNA Agent Console".
 - Other coding agents (Codex, Antigravity) follow `AGENTS.md`: one agent at a time, no agent commits; Will reviews `git diff` and commits. UI work can run on mock data (`VITE_MOCK=true`, dev server only).
 
@@ -62,7 +62,7 @@ See **todo.md** for the full checklist (owners, due dates, decisions). Keep it c
 3. Team sign-off on auto-executing routine faults (SPEC.md beat 2)
 4. Assumption A1: both Raymond plants (Greene, Muscatine) build the 7500; confirm at the 12/8 site visit (SPEC.md section 14)
 
-Resolved: "IU account" (12/6). n8n runs on Kelley's shared server; Render hosts only the static site.
+Resolved: "IU account" (12/6). n8n runs on Kelley's shared server. Front end: static site on Vercel (12/7).
 
 ## Working style
 - Will: address as Will once at the start, answer first, bullets, explain trade-offs, never use em dashes.

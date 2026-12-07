@@ -45,7 +45,7 @@ possibly re-add a node or two (see Troubleshooting).
    - Check the inputs show model, quantity, region, need_by and run_id (refresh if they're blank).
    - `run_id` must stay `{{ $json.run_id }}`. The other four are filled in by the model.
 5. **Claude Sonnet 5.5:** if `claude-sonnet-5-5` isn't accepted, pick the Sonnet model from the list (pending team sign-off on models).
-6. **Chat webhook:** Allowed Origins is set for the local dev site (`http://localhost:5173,http://127.0.0.1:5173`). Add the Render URL later.
+6. **Chat webhook:** Allowed Origins is set for the local dev site (`http://localhost:5173,http://127.0.0.1:5173`). After the first Vercel deploy, add the Vercel production URL here and on WF1 (both webhooks) and WF10, then republish each.
 7. **Save**, then switch the workflow **Active** (or Publish). Production URL: `https://agentic.kelley.iu.edu/webhook/tmhna/chat`.
 
 ## 2b. Import WF9 (S/4 gateway)

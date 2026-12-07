@@ -7,7 +7,7 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 | Piece | State |
 |---|---|
 | Supabase (schema v0.2 + migrations 001 to 003 + seed v0.3) | **Live**, verified 12/7 |
-| Web app (mock mode + real sign-in) | **Live locally**, UI passes 1 and 2 done; not deployed to Render yet |
+| Web app (mock mode + real sign-in) | **Live locally**, UI passes 1 and 2 done; Vercel deploy pending |
 | Fleet order chat: WF4 + WF7 | **Live**: clarifying question, then 3 option cards from the database |
 | Gateway: WF9 | **Live**: auto-post and wait-for-approval both tested |
 | Place order (WF4b), fog node (WF1), router (WF2), reset (WF10) | **Live** (12/7) |
@@ -52,18 +52,21 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 - [ ] Front-end owner
 - [ ] Judge free play: someone from the team at the keyboard to switch personas, or share the demo password with judges
 - [ ] SOPs: Codex expansion pass, then teammates review and approve before SOP ingestion
-- [x] "IU account": resolved, n8n on Kelley's shared server; Render hosts only the static site
+- [x] "IU account": resolved, n8n on Kelley's shared server
+- [x] Front-end hosting (12/7): static site on **Vercel** (replaces Render)
 - [x] SOP set (12/7): SOP-SVC-014 (beat 2), SOP-SVC-022 (beat 3), SOP-SVC-031 (search distractor); SOP-PRT-007 deleted
 - [x] WF7 has no LLM (12/7): the recommendation rule is mechanical; WF4's Sonnet explains it
 - [x] Reset demo button always visible with a confirm step (12/7): judges may explore in free time
 
-## Hosting (static site)
-Moving the front end from `localhost:5173` to Render changes these connections (the code itself doesn't change):
-- [ ] `render.yaml`: static site; build `npm run build` in `web/`, publish `web/dist`; rewrite `/*` to `/index.html` (otherwise refreshing `/approvals` 404s)
-- [ ] Render env vars: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key), `VITE_N8N_URL=https://agentic.kelley.iu.edu/webhook/tmhna`; leave `VITE_MOCK` unset (mock mode is ignored in builds anyway). `VITE_` vars are baked in at build time, so redeploy after changing them
-- [ ] n8n: add the Render URL (e.g. `https://tmhna-agent-console.onrender.com`) to **Allowed Origins** on the WF4 chat, WF1 telemetry (both webhooks) and WF10 reset webhooks, then republish each. Keep the localhost entries for rehearsing locally
-- [ ] Supabase Auth > URL Configuration: set Site URL to the Render URL (only matters for email links; password sign-in works without it)
-- [ ] Nothing to change for approvals: WF9's resume reply already allows any origin, and Supabase reads/Realtime work from any origin with the publishable key
+## Hosting: front end on Vercel (decided 12/7, replaces Render)
+The code doesn't change; these connections do:
+- [x] `web/vercel.json`: Vite preset, build `npm run build`, output `dist`, rewrite `/*` → `/index.html` (otherwise refreshing `/approvals` 404s)
+- [x] Local dev server pinned to port 5173 (`strictPort`), so it never silently moves to a port n8n doesn't allow
+- [ ] Vercel: import the GitHub repo, **Root Directory = `web`**
+- [ ] Vercel env vars (Production): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key), `VITE_N8N_URL=https://agentic.kelley.iu.edu/webhook/tmhna`; no `VITE_MOCK`. `VITE_` vars are baked in at build time, so redeploy after changing them
+- [ ] n8n: add the Vercel **production** URL (e.g. `https://tmhna-agent-console.vercel.app`) to Allowed Origins on WF4 chat, WF1 (both webhooks) and WF10, then republish each. Keep the localhost entries. Preview deployments get a new URL each time, so test previews locally
+- [ ] Supabase Auth > URL Configuration: Site URL = the Vercel URL (only matters for email links)
+- [ ] Nothing to change for approvals: WF9's resume reply already allows any origin, and Supabase reads/Realtime work from any origin
 
 ## Front end (remaining)
 Assistant: no duplicate entries (found 12/7):

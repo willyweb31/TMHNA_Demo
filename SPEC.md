@@ -54,6 +54,7 @@ The person trigger is a fleet order: **a dealership needs 20 forklifts for a cus
 | Rule-based path | Bin-low rule (WF8), auto reservation | Removed, with the purchase-requisition SoD moment and the parts-question beat | The fleet order already shows approval and SoD; fewer beats to rehearse |
 | Approval | SoD and limits | Plus an explicit two-person-rule message for dual tier | The UI shows a clear sentence instead of a unique-constraint error |
 | Schema | v0.2 | v0.2 plus `migrations/001_v0.3_fleet_order.sql` | Keeps the tested v0.2 file intact; harness checks v0.2 still passes after the migration |
+| Front-end hosting (12/7) | Render static site | Vercel static site | Team decision; Vite builds deploy natively, no cold start |
 
 ## 3. System flow
 
@@ -120,14 +121,14 @@ If time runs short, cut beat 3 (the Toyota approval) first; the fleet order alre
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Front end | Vite + React, Render static site | Free and never sleeps; supabase-js for auth, reads, approvals and Realtime. Render hosts only this |
+| Front end | Vite + React, static site on Vercel (`web/vercel.json`) | Decided 12/7 (replaces Render): free, no cold start. supabase-js for auth, reads, approvals and Realtime. Locally: `npm run dev` on port 5173 |
 | Orchestration | n8n on Kelley's shared server, `https://agentic.kelley.iu.edu` | Smoke-tested 12/6: public webhooks, Supabase via session pooler, Claude tool calling and Wait resume all work; see notes below |
 | Data, auth, realtime | Supabase (Postgres, pgvector, Auth, Realtime) | Free projects pause after inactivity; touch it weekly or upgrade through 12/17 |
 | Orchestrator LLM | Claude, one pinned model version, temperature 0 | Proposed: Sonnet 5.5, pending team sign-off (section 14) |
 | Worker LLM | One pinned model, temperature 0 | Proposed: Haiku 5.5, pending team sign-off |
 | Embeddings | One pinned embedding model | Proposed: OpenAI text-embedding-3-small (1536 dims, matches the schema), pending team sign-off; change both table and function if it differs |
 | Source control | One GitHub repo: web app, SQL, n8n workflow JSON exports | Export workflows after every working change; this replaces v1's dev/prod split |
-| Secrets | n8n credentials on the Kelley server only | Never in the repo; the Render static site holds only `VITE_` vars, which are public by design |
+| Secrets | n8n credentials on the Kelley server only | Never in the repo; the Vercel project holds only `VITE_` vars, which are public by design |
 
 **n8n on the Kelley server**
 - The server is shared with other teams. Prefix every webhook path with `tmhna/` so ours can't collide.
@@ -300,7 +301,7 @@ Workers no longer return a tier; the gate sets it. The approvals queue shows evi
 
 ## 10. Front end
 
-Two screens, a shared header, and a persona switcher (sign in as a seeded demo user). Vite + React, deployed as a Render static site.
+Two screens, a shared header, and a persona switcher (sign in as a seeded demo user). Vite + React, deployed as a static site on Vercel.
 
 **How data reaches the screen**
 - Reads: supabase-js queries on `ops` and `kg` (exposed schemas)
@@ -428,8 +429,8 @@ The demo is done when every box passes **three runs in a row** after a reset.
 
 **Decisions still open**
 - [ ] Models: proposed: Sonnet 5.5 orchestrators, Haiku 5.5 workers, OpenAI text-embedding-3-small, pending team sign-off
-- [x] "IU account": resolved 12/6. n8n runs on Kelley's shared server (`https://agentic.kelley.iu.edu`); Render hosts only the static site
-- [x] Render plan for n8n: no longer needed (static site is free and never sleeps)
+- [x] "IU account": resolved 12/6. n8n runs on Kelley's shared server (`https://agentic.kelley.iu.edu`)
+- [x] Front-end hosting: static site on Vercel (12/7, replaces Render); n8n allows the Vercel production URL and localhost:5173
 - [ ] Front-end owner
 - [ ] SOP authors and which 2 to 3 SOPs we keep (only the fault beats need them)
 - [ ] Team sign-off on beat 2 (routine fault auto-executes) replacing v1's "fault always waits for a human"
