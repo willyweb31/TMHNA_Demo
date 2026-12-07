@@ -1,0 +1,197 @@
+=== F0 seed loaded
+   as_of    
+------------
+ 2026-12-17
+(1 row)
+       action       | auto_max_value | dual_above_value | enabled 
+--------------------+----------------+------------------+---------
+ create_sales_order |       50000.00 |        250000.00 | t
+(1 row)
+     persona     | can_approve | approval_limit | business_partner 
+-----------------+-------------+----------------+------------------
+ dealer          | f           |           0.00 | D2001
+ service_manager | t           |       10000.00 | 
+ sales_rep       | t           |       25000.00 | 
+ sales_manager   | t           |      750000.00 | 
+ ops_director    | t           |     2000000.00 | 
+(5 rows)
+   rel    | count 
+----------+-------
+ BUILT_AT |     2
+ SERVES   |     8
+(2 rows)
+=== F1 promise options as the Supply Planning worker (expect split 02-18 meets; MUS1 03-04, GRN1 03-10 miss)
+ opt |     type     | confirmed  | meets |                                                                                           lines                                                                                            
+-----+--------------+------------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   1 | split        | 2027-02-18 | t     | 12 GRN1 stock -> 2026-12-19; 4 MUS1 production wk 2027-02-01 -> 2027-02-11; 4 MUS1 production wk 2027-02-08 -> 2027-02-18
+   2 | single_plant | 2027-03-04 | f     | 4 MUS1 production wk 2027-02-01 -> 2027-02-11; 4 MUS1 production wk 2027-02-08 -> 2027-02-18; 6 MUS1 production wk 2027-02-15 -> 2027-02-25; 6 MUS1 production wk 2027-02-22 -> 2027-03-04
+   3 | single_plant | 2027-03-10 | f     | 12 GRN1 stock -> 2026-12-19; 3 GRN1 production wk 2027-02-22 -> 2027-03-03; 5 GRN1 production wk 2027-03-01 -> 2027-03-10
+(3 rows)
+--- default as-of equals explicit demo_as_of (same dates every rehearsal)
+ deterministic 
+---------------
+ t
+(1 row)
+--- no lane to the region: no options
+ options_tx 
+------------
+          0
+(1 row)
+--- zero quantity (expect error)
+psql:tests/test_v0.3.sql:51: ERROR:  Quantity must be a positive whole number
+CONTEXT:  PL/pgSQL function promise_options(text,integer,text,date,date) line 6 at RAISE
+SQL function "options" statement 1
+--- agent calls the S/4 sales order API directly (expect permission error)
+psql:tests/test_v0.3.sql:53: ERROR:  permission denied for function post_sales_order
+=== F2 agent proposes option 1 (copied from the function) with forged gate fields; B is an identical second order
+                  id                  | status  | gate_tier | est_value 
+--------------------------------------+---------+-----------+-----------
+ bbbbbbbb-0000-0000-0000-000000000001 | pending |           |          
+ bbbbbbbb-0000-0000-0000-000000000002 | pending |           |          
+(2 rows)
+ gate_tier | est_value |      status       |                                         gate_reasons                                          
+-----------+-----------+-------------------+-----------------------------------------------------------------------------------------------
+ dual      | 640000.00 | awaiting_approval | {"value 640000.00 above auto limit 50000.00","value above dual-approval threshold 250000.00"}
+(1 row)
+ gate_tier | est_value |      status       
+-----------+-----------+-------------------
+ dual      | 640000.00 | awaiting_approval
+(1 row)
+ failed_checks_a 
+-----------------
+ {}
+(1 row)
+=== F3 decisions on A as authenticated
+--- dealer approves (expect not an approver)
+psql:tests/test_v0.3.sql:82: ERROR:  User is not an approver
+CONTEXT:  PL/pgSQL function check_approval() line 18 at RAISE
+--- svc_manager approves (expect exceeds limit 10000)
+psql:tests/test_v0.3.sql:85: ERROR:  Value 640000.00 exceeds approval limit 10000.00
+CONTEXT:  PL/pgSQL function check_approval() line 39 at RAISE
+--- sales_manager approves (ok, 1 of 2)
+      status       | approvals 
+-------------------+-----------
+ awaiting_approval |         1
+(1 row)
+--- sales_manager approves again (expect two-person rule)
+psql:tests/test_v0.3.sql:92: ERROR:  Two-person rule: you have already approved this proposal; a second, different approver is required
+CONTEXT:  PL/pgSQL function check_approval() line 47 at RAISE
+--- gateway executes after one approval (expect not approved)
+psql:tests/test_v0.3.sql:95: ERROR:  Proposal bbbbbbbb-0000-0000-0000-000000000001 is not approved (status awaiting_approval, tier dual)
+CONTEXT:  PL/pgSQL function execute_proposal(uuid) line 16 at RAISE
+--- ops_director approves (ok, 2 of 2)
+  status  
+----------
+ approved
+(1 row)
+  status  |                                   s4_document                                   
+----------+---------------------------------------------------------------------------------
+ executed | {"items": 3, "sales_order": "2000001", "confirmed_delivery_date": "2027-02-18"}
+(1 row)
+=== F4 capacity and stock booked in the same transaction; asking again gives a later date
+ plant | qty_available | qty_committed 
+-------+---------------+---------------
+ GRN1  |            12 |            12
+(1 row)
+ plant | week_start | capacity_units | committed_units 
+-------+------------+----------------+-----------------
+ GRN1  | 2027-02-01 |             20 |              20
+ GRN1  | 2027-02-08 |             20 |              20
+ MUS1  | 2027-02-01 |             30 |              30
+ MUS1  | 2027-02-08 |             30 |              30
+(4 rows)
+ item | quantity | plant |   source   | production_week | confirmed_delivery_date 
+------+----------+-------+------------+-----------------+-------------------------
+   10 |       12 | GRN1  | stock      |                 | 2026-12-19
+   20 |        4 | MUS1  | production | 2027-02-01      | 2027-02-11
+   30 |        4 | MUS1  | production | 2027-02-08      | 2027-02-18
+(3 rows)
+ so_audit_rows 
+---------------
+             1
+(1 row)
+ opt |     type     | confirmed  | meets |                                                                                           lines                                                                                            
+-----+--------------+------------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   1 | split        | 2027-03-10 | f     | 6 MUS1 production wk 2027-02-15 -> 2027-02-25; 3 GRN1 production wk 2027-02-22 -> 2027-03-03; 6 MUS1 production wk 2027-02-22 -> 2027-03-04; 5 GRN1 production wk 2027-03-01 -> 2027-03-10
+   2 | single_plant | 2027-03-11 | f     | 6 MUS1 production wk 2027-02-15 -> 2027-02-25; 6 MUS1 production wk 2027-02-22 -> 2027-03-04; 8 MUS1 production wk 2027-03-01 -> 2027-03-11
+(2 rows)
+=== F5 B passed the gate earlier, but its stock and capacity are gone: S/4 refuses at execute
+ status |                                     error                                     
+--------+-------------------------------------------------------------------------------
+ failed | Insufficient finished stock for 7500-R45TT at GRN1: available 0, requested 12
+(1 row)
+ sales_orders 
+--------------
+            1
+(1 row)
+ qty_committed 
+---------------
+            12
+(1 row)
+=== F6 each new check failing on purpose (failed checks per proposal)
+ c | gate_tier | est_value 
+---+-----------+-----------
+ 1 | single    |      0.00
+ 2 | single    |      0.00
+ 3 | single    |  32000.00
+ 4 | dual      | 352000.00
+ 5 | dual      | 256000.00
+ 6 | single    |  32000.00
+ 7 | single    |  32000.00
+ 8 | auto      |  32000.00
+(8 rows)
+ c |                     failed_checks                      
+---+--------------------------------------------------------
+ 1 | {has_lines}
+ 2 | {capacity_available,model_known,plant_builds_model}
+ 3 | {capacity_available,date_supported,plant_builds_model}
+ 4 | {capacity_available}
+ 5 | {date_supported}
+ 6 | {sold_to_is_dealer}
+ 7 | {workers_ok}
+ 8 | {}
+(8 rows)
+                             c5_date_detail                             
+------------------------------------------------------------------------
+ 7500-R45TT@MUS1 wk 2027-03-01 promised 2027-03-05, earliest 2027-03-11
+(1 row)
+--- C8 auto tier executes with no human
+  status  |                                   s4_document                                   
+----------+---------------------------------------------------------------------------------
+ executed | {"items": 1, "sales_order": "2000003", "confirmed_delivery_date": "2027-03-18"}
+(1 row)
+=== F7 sales_rep places an order for the dealer, then approves it (expect SoD error)
+ gate_tier | est_value 
+-----------+-----------
+ single    |  64000.00
+(1 row)
+psql:tests/test_v0.3.sql:188: ERROR:  Segregation of duties: requester cannot approve their own request
+CONTEXT:  PL/pgSQL function check_approval() line 21 at RAISE
+=== F8 reset restores capacity and stock; the first answer comes back
+ reset_ok 
+----------
+ t
+(1 row)
+ plant | qty_available | qty_committed 
+-------+---------------+---------------
+ GRN1  |            12 |             0
+(1 row)
+ plant | committed 
+-------+-----------
+ GRN1  |       224
+ MUS1  |       322
+(2 rows)
+ sales_orders | items | proposals 
+--------------+-------+-----------
+            0 |     0 |         0
+(1 row)
+ audit_kept 
+------------
+ t
+(1 row)
+ opt |     type     | confirmed  | meets |                                                                                           lines                                                                                            
+-----+--------------+------------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   1 | split        | 2027-02-18 | t     | 12 GRN1 stock -> 2026-12-19; 4 MUS1 production wk 2027-02-01 -> 2027-02-11; 4 MUS1 production wk 2027-02-08 -> 2027-02-18
+   2 | single_plant | 2027-03-04 | f     | 4 MUS1 production wk 2027-02-01 -> 2027-02-11; 4 MUS1 production wk 2027-02-08 -> 2027-02-18; 6 MUS1 production wk 2027-02-15 -> 2027-02-25; 6 MUS1 production wk 2027-02-22 -> 2027-03-04
+   3 | single_plant | 2027-03-10 | f     | 12 GRN1 stock -> 2026-12-19; 3 GRN1 production wk 2027-02-22 -> 2027-03-03; 5 GRN1 production wk 2027-03-01 -> 2027-03-10
+(3 rows)

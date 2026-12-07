@@ -1,0 +1,124 @@
+ sync_from_s4 
+--------------
+ 
+(1 row)
+ snapshot_seed 
+---------------
+ 
+(1 row)
+=== T1 agent inserts cheap bundle with forged gate fields
+ status  | gate_tier | est_value 
+---------+-----------+-----------
+ pending |           |          
+(1 row)
+--- agent tries direct S/4 write and execute (expect 2 permission errors)
+psql:tests/test_v0.2.sql:29: ERROR:  permission denied for table maintenance_order
+psql:tests/test_v0.2.sql:30: ERROR:  permission denied for function execute_proposal
+=== T2 gateway evaluates + executes cheap bundle (expect auto, executed)
+ gate_tier | est_value |  status  | gate_reasons 
+-----------+-----------+----------+--------------
+ auto      |    305.00 | approved | {}
+(1 row)
+  status  |                          s4_document                          
+----------+---------------------------------------------------------------
+ executed | {"reservations": ["1000001"], "maintenance_order": "4000001"}
+(1 row)
+--- execute twice (idempotent, no new docs)
+  status  
+----------
+ executed
+(1 row)
+--- gateway tries direct S/4 write and status forge (expect 2 permission errors)
+psql:tests/test_v0.2.sql:40: ERROR:  permission denied for table maintenance_order
+psql:tests/test_v0.2.sql:41: ERROR:  permission denied for table proposed_transactions
+ orders 
+--------
+      1
+(1 row)
+ reserved_qty 
+--------------
+            1
+(1 row)
+=== T3 expensive Toyota bundle (expect single), execute before approval fails
+ gate_tier | est_value |      status       |                gate_reasons                
+-----------+-----------+-------------------+--------------------------------------------
+ single    |   7300.00 | awaiting_approval | {"value 7300.00 above auto limit 2500.00"}
+(1 row)
+psql:tests/test_v0.2.sql:55: ERROR:  Proposal aaaaaaaa-0000-0000-0000-000000000002 is not approved (status awaiting_approval, tier single)
+CONTEXT:  PL/pgSQL function execute_proposal(uuid) line 16 at RAISE
+=== T4 approvals as authenticated
+--- dealer approves (expect not an approver)
+psql:tests/test_v0.2.sql:62: ERROR:  User is not an approver
+CONTEXT:  PL/pgSQL function check_approval() line 18 at RAISE
+--- manager overrides with part that does not fit (expect override fails checks)
+psql:tests/test_v0.2.sql:66: ERROR:  Override fails checks: parts_fit_model (does not fit 8FGCU25: P-SENS)
+CONTEXT:  PL/pgSQL function check_approval() line 31 at RAISE
+--- manager overrides to mast cylinder over limit (expect exceeds limit)
+psql:tests/test_v0.2.sql:69: ERROR:  Value 13000.00 exceeds approval limit 10000.00
+CONTEXT:  PL/pgSQL function check_approval() line 39 at RAISE
+--- manager approves (ok)
+  status  
+----------
+ approved
+(1 row)
+  status  |                          s4_document                          
+----------+---------------------------------------------------------------
+ executed | {"reservations": ["1000002"], "maintenance_order": "4000002"}
+(1 row)
+=== T5 PR requested by manager: SoD refusal, director approves
+ gate_tier | est_value |              gate_reasons               
+-----------+-----------+-----------------------------------------
+ single    |   6800.00 | {"value 6800.00 above auto limit 0.00"}
+(1 row)
+--- manager approves own request (expect SoD error)
+psql:tests/test_v0.2.sql:87: ERROR:  Segregation of duties: requester cannot approve their own request
+CONTEXT:  PL/pgSQL function check_approval() line 21 at RAISE
+  status  |             s4_document              
+----------+--------------------------------------
+ executed | {"purchase_requisition": "10000001"}
+(1 row)
+=== T6 dual tier: mast + labor > 10k, needs two approvers
+ gate_tier | est_value |                                                                                               gate_reasons                                                                                               
+-----------+-----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ dual      |  13250.00 | {"check failed: workers_ok (not ok: service=unknown)","check failed: sop_evidence (at least one SOP citation)","value 13250.00 above auto limit 2500.00","value above dual-approval threshold 10000.00"}
+(1 row)
+      status       
+-------------------
+ awaiting_approval
+(1 row)
+--- reset_demo then stock and audit
+ reset_demo 
+------------
+          2
+(1 row)
+ product | reserved_qty 
+---------+--------------
+ P-MAST  |            0
+ P-MOTOR |            0
+ P-SENS  |            0
+(3 rows)
+ proposals 
+-----------
+         0
+(1 row)
+ demo_session_id | count 
+-----------------+-------
+               1 |    12
+               2 |     1
+(2 rows)
+--- stock short at execute: drain stock then execute approved reservation
+ gate_tier | est_value 
+-----------+-----------
+ auto      |    540.00
+(1 row)
+ status |                              error                              
+--------+-----------------------------------------------------------------
+ failed | Insufficient stock for P-SENS at MUS1: available 1, requested 3
+(1 row)
+ reservations 
+--------------
+            0
+(1 row)
+--- agent tries to update audit log (expect error)
+psql:tests/test_v0.2.sql:121: ERROR:  audit_log is append-only
+CONTEXT:  PL/pgSQL function ops.block_audit_mutation() line 3 at RAISE

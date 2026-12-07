@@ -1,39 +1,50 @@
 -- =====================================================================
--- TMHNA Headless ERP Prototype | seed data for schema v0.2
--- Run after tmhna_schema_v0.2.sql, in the Supabase SQL editor (runs as postgres).
+-- TMHNA Headless ERP Prototype | seed data for schema v0.3
+-- Run after tmhna_schema_v0.2.sql and migrations/001_v0.3_fleet_order.sql,
+-- in the Supabase SQL editor (runs as postgres).
 -- Safe to re-run: every insert is on conflict do nothing / do update.
+-- Replaces seed/tmhna_seed_v0.2.sql (deleted; recover it from git history if needed).
 --
 -- BEFORE RUNNING: replace CHANGE_ME_demo_password below (one place).
 --
 -- This file ends with kg.sync_from_s4() and ops.snapshot_seed(), so the
 -- post-seed step in CLAUDE.md is already done when it finishes.
 --
--- All companies, part numbers, prices and SOPs are invented for a class case.
--- Model names (8FBE20U, 8FGCU25, 7500, 8210) are used only as labels.
+-- All companies, part numbers, prices, capacities and SOPs are invented for a
+-- class case. Model names (8FBE20U, 8FGCU25, 7500, 8210) are used only as labels.
+-- Assumption A1 (SPEC.md section 14): both Raymond plants (Greene NY, Muscatine IA)
+-- build the 7500 reach truck; confirm at the 12/8 site visit.
 --
--- How the numbers land the demo beats (labor rate $125/h from ops.settings)
---   Beat 1  TMH-1042 asks for hydraulic pump TY-HP-2041: 4 at COL1 (Columbus IN). Read only.
---   Beat 2  Bin low, Line 3 at GRN1: RY-HH-0310 reorder point 40. Reserve 30 x $38 = $1,140
---           (create_reservation auto limit $1,500, so auto).
---   Beat 3  RYM-7741 (Raymond, iWAREHOUSE) E-221 -> mast encoder RY-ENC-221 at MUS1:
+-- How the numbers land the demo beats (SPEC.md v3)
+--   Beat 1  Fleet order. Dealer: "20 electric reach trucks for a warehouse customer
+--           in Ohio by March 1". demo_as_of = 2026-12-17, so every rehearsal gets:
+--             option 1 split   12 Greene stock + 4 + 4 Muscatine (weeks of 2/1, 2/8)
+--                              confirmed 2027-02-18, meets March 1
+--             option 2 MUS1    4 + 4 + 6 + 6 from weeks 2/1 to 2/22, confirmed 2027-03-04, misses
+--             option 3 GRN1    12 stock + 3 + 5 from weeks 2/22, 3/1, confirmed 2027-03-10, misses
+--           20 x $32,000 = $640,000: above the $250,000 dual threshold, so two approvers.
+--   Beat 2  RYM-7741 (Raymond, iWAREHOUSE) E-221 -> mast encoder RY-ENC-221 at MUS1:
 --           $485 + 2.0 h x $125 = $735 (service_order_bundle auto limit $2,500, so auto).
---   Beat 4  TMH-1042 (Toyota, MyInsights) P0A3F -> traction motor TY-TM-5500 at COL1:
+--   Beat 3  TMH-1042 (Toyota, MyInsights) P0A3F -> traction motor TY-TM-5500 at COL1:
 --           $4,800 + 6.0 h x $125 = $5,550 (above $2,500, below $10,000 dual, so single).
---   Beat 5  Override to reman motor TY-TM-5500R: $2,900 + $750 = $3,650, fits 8FBE20U, passes.
---           Override to RY-DM-7500 (Raymond part) fails parts_fit_model, refused.
---           svc_manager requests 1 x RY-DM-7500 at MUS1 by chat ($3,600 PR, single):
---           svc_manager approving it is refused (SoD); ops_director approves.
---           Over-limit test: a PR for 3 x RY-DM-7500 = $10,800 is dual, and
---           svc_manager (limit $10,000) is refused.
+--   Beat 4  Decisions on the fleet order ($640,000, dual):
+--           dealer approves            -> refused, not an approver
+--           svc_manager ($10,000)      -> refused, over limit
+--           sales_manager ($750,000)   -> 1 of 2; approving again -> two-person-rule message
+--           ops_director ($2,000,000)  -> 2 of 2, the order posts and books capacity
+--           Asking again for 20 now returns option 1 confirmed 2027-03-10 (later).
+--   Optional SoD moment: sales_rep (limit $25,000) places an order for the dealer
+--           and tries to approve it -> refused (requester cannot approve).
 --   Uncertain variant: E-305 on a Raymond truck has no SOP (no COVERED_BY edge), so the
 --           sop_evidence check fails and even a cheap bundle waits for a human.
 --   Triage variant: E-118 and U0100 are severity "info"; the fog node drops them.
+--   Bin-low and purchase-requisition data from v0.2 is kept (harmless); those beats are cut.
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
 -- Demo users: auth.users + auth.identities + ops.profiles
 -- Fixed UUIDs so the seed is deterministic. Emails use the reserved .test TLD.
--- If sign-in fails with "Database error querying schema", create the three users
+-- If sign-in fails with "Database error querying schema", create the five users
 -- in Authentication > Users (auto-confirm) instead, then run only the
 -- ops.profiles insert below: it matches on email.
 -- ---------------------------------------------------------------------
@@ -50,7 +61,9 @@ begin
     select * from (values
       ('00000000-0000-4000-8000-000000000001'::uuid, 'dealer@demo.tmhna.test'),
       ('00000000-0000-4000-8000-000000000002'::uuid, 'svc.manager@demo.tmhna.test'),
-      ('00000000-0000-4000-8000-000000000003'::uuid, 'ops.director@demo.tmhna.test')
+      ('00000000-0000-4000-8000-000000000003'::uuid, 'ops.director@demo.tmhna.test'),
+      ('00000000-0000-4000-8000-000000000004'::uuid, 'sales.manager@demo.tmhna.test'),
+      ('00000000-0000-4000-8000-000000000005'::uuid, 'sales.rep@demo.tmhna.test')
     ) as t(id, email)
   loop
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
@@ -72,18 +85,6 @@ begin
   end loop;
 end $$;
 
-insert into ops.profiles (user_id, display_name, persona, can_approve, approval_limit)
-select u.id, p.display_name, p.persona, p.can_approve, p.approval_limit
-  from (values
-    ('dealer@demo.tmhna.test',       'Dana Ruiz (Crossroads Lift)', 'dealer',          false,     0.00),
-    ('svc.manager@demo.tmhna.test',  'Sam Patel (Service Mgr)',     'service_manager', true,  10000.00),
-    ('ops.director@demo.tmhna.test', 'Jordan Lee (Ops Director)',   'ops_director',    true,  50000.00)
-  ) as p(email, display_name, persona, can_approve, approval_limit)
-  join auth.users u on u.email = p.email
-on conflict (user_id) do update
-  set display_name = excluded.display_name, persona = excluded.persona,
-      can_approve = excluded.can_approve, approval_limit = excluded.approval_limit;
-
 -- =====================================================================
 -- s4: master data
 -- =====================================================================
@@ -100,7 +101,7 @@ insert into s4.business_partner (business_partner, name, partner_role, brand, re
   ('C1002', 'Riverbend Foods DC (Muscatine IA)',      'customer', 'Raymond', 'Midwest'),
   ('C1003', 'Finger Lakes Cold Storage (Syracuse NY)', 'customer', 'Both',   'Northeast'),
   -- dealers
-  ('D2001', 'Crossroads Lift Co.',                    'dealer',   'Toyota',  'Midwest'),
+  ('D2001', 'Crossroads Lift Co.',                    'dealer',   'Both',    'Midwest'),  -- v0.3: Both, it orders Raymond trucks in beat 1
   ('D2002', 'Mississippi Valley Handling',            'dealer',   'Raymond', 'Midwest'),
   ('D2003', 'Empire State Material Handling',         'dealer',   'Both',    'Northeast'),
   -- suppliers
@@ -136,7 +137,7 @@ insert into s4.material (product, description, base_unit, standard_price, compat
   ('RY-CW-8210',  'Caster wheel assembly',               'EA',  210.00, array['8210'])
 on conflict (product) do nothing;
 
--- Stock. reorder_point on GRN1/DC01 for RY-HH-0310 doubles as the Line 3 bin trigger (beat 2).
+-- Stock. Beat comments are v0.2 numbering; v0.3 cut the bin-low (old 2) and PR (old 5) beats.
 insert into s4.stock (product, plant, storage_location, unrestricted_qty, reserved_qty, reorder_point) values
   ('TY-HP-2041',  'COL1', 'DC01',   4, 0,  2),   -- beat 1
   ('TY-HP-2041',  'SYR1', 'DC01',   1, 0,  1),
@@ -153,6 +154,74 @@ insert into s4.stock (product, plant, storage_location, unrestricted_qty, reserv
   ('RY-BC-0072',  'SYR1', 'DC01',  30, 0, 10),
   ('RY-CW-8210',  'SYR1', 'DC01',  12, 0,  4)
 on conflict (product, plant, storage_location) do nothing;
+
+-- Profiles after business partners (profiles.business_partner references them).
+-- business_partner = the account the user acts for; n8n fills sold_to from it.
+insert into ops.profiles (user_id, display_name, persona, can_approve, approval_limit, business_partner)
+select u.id, p.display_name, p.persona, p.can_approve, p.approval_limit, p.business_partner
+  from (values
+    ('dealer@demo.tmhna.test',        'Dana Ruiz (Crossroads Lift)', 'dealer',          false,       0.00, 'D2001'),
+    ('svc.manager@demo.tmhna.test',   'Sam Patel (Service Mgr)',     'service_manager', true,    10000.00, null),
+    ('ops.director@demo.tmhna.test',  'Jordan Lee (Ops Director)',   'ops_director',    true,  2000000.00, null),
+    ('sales.manager@demo.tmhna.test', 'Morgan Diaz (Sales Mgr)',     'sales_manager',   true,   750000.00, null),
+    ('sales.rep@demo.tmhna.test',     'Riley Chen (Sales Rep)',      'sales_rep',       true,    25000.00, null)
+  ) as p(email, display_name, persona, can_approve, approval_limit, business_partner)
+  join auth.users u on u.email = p.email
+on conflict (user_id) do update
+  set display_name = excluded.display_name, persona = excluded.persona,
+      can_approve = excluded.can_approve, approval_limit = excluded.approval_limit,
+      business_partner = excluded.business_partner;
+
+-- =====================================================================
+-- v0.3 fleet order: finished trucks, plants that build them, capacity, lanes
+-- =====================================================================
+-- Fixed as-of date (YYYYMMDD) so every rehearsal promises the same dates.
+-- Delete this row to use the real current date.
+insert into ops.settings (key, value, note) values
+  ('demo_as_of', 20261217, 'Promise dates are computed as of this date (YYYYMMDD); unset = today')
+on conflict (key) do update set value = excluded.value, note = excluded.note;
+
+insert into s4.truck_model (model, description, brand, capacity_class, list_price) values
+  ('7500-R45TT', 'Raymond 7500 Reach-Fork truck (electric, 4,500 lb)', 'Raymond', 'electric_reach', 32000.00)
+on conflict (model) do update set description = excluded.description, brand = excluded.brand,
+  capacity_class = excluded.capacity_class, list_price = excluded.list_price;
+
+-- A1: both Raymond plants build the 7500 (case p.7: Greene = HQ + manufacturing,
+-- Muscatine = manufacturing). Confirm at the site visit.
+insert into s4.plant_model (plant, model) values
+  ('GRN1', '7500-R45TT'),
+  ('MUS1', '7500-R45TT')
+on conflict do nothing;
+
+-- Finished trucks ready to ship: 12 at Greene only
+insert into s4.fg_stock (plant, model, qty_available, qty_committed) values
+  ('GRN1', '7500-R45TT', 12, 0)
+on conflict (plant, model) do update set qty_available = excluded.qty_available,
+  qty_committed = excluded.qty_committed;
+
+-- Ship-to regions (state codes) and transit days per plant
+insert into s4.transit_lane (plant, region, transit_days) values
+  ('GRN1', 'OH', 2), ('MUS1', 'OH', 3),
+  ('GRN1', 'NY', 1), ('MUS1', 'NY', 4),
+  ('GRN1', 'IN', 3), ('MUS1', 'IN', 2),
+  ('GRN1', 'IA', 4), ('MUS1', 'IA', 1)
+on conflict (plant, region) do update set transit_days = excluded.transit_days;
+
+-- Weekly capacity for 12 weeks after demo_as_of (Mondays 2026-12-21 to 2027-03-08).
+-- The line is sold out (backlog) until February; free slots open after that:
+--   GRN1 20/week: free 3 (wk 2/22), 5 (3/1), 8 (3/8)
+--   MUS1 30/week: free 4 (2/1), 4 (2/8), 6 (2/15), 6 (2/22), 8 (3/1), 10 (3/8)
+-- These numbers are tuned so the single-plant options miss March 1 and the split meets it.
+insert into s4.production_capacity (plant, model, week_start, capacity_units, committed_units)
+select c.plant, '7500-R45TT', w::date, c.cap,
+       c.cap - coalesce((c.free ->> to_char(w, 'YYYY-MM-DD'))::int, 0)
+  from (values
+          ('GRN1', 20, '{"2027-02-22":3,"2027-03-01":5,"2027-03-08":8}'::jsonb),
+          ('MUS1', 30, '{"2027-02-01":4,"2027-02-08":4,"2027-02-15":6,"2027-02-22":6,"2027-03-01":8,"2027-03-08":10}'::jsonb)
+       ) as c(plant, cap, free)
+ cross join generate_series(date '2026-12-21', date '2027-03-08', interval '7 days') as w
+on conflict (plant, model, week_start) do update set capacity_units = excluded.capacity_units,
+  committed_units = excluded.committed_units;
 
 -- Master data nodes and edges must exist before the hand-authored edges below point at them
 select kg.sync_from_s4();
