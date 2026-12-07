@@ -1,0 +1,186 @@
+{
+  "name": "TMHNA WF7 Supply Planning worker",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "model"
+            },
+            {
+              "name": "quantity",
+              "type": "number"
+            },
+            {
+              "name": "region"
+            },
+            {
+              "name": "need_by"
+            },
+            {
+              "name": "run_id"
+            }
+          ]
+        }
+      },
+      "id": "05cff7dc-2226-4188-b1de-5d61b9e97226",
+      "name": "When called by WF4",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Deterministic delivery options (SPEC.md section 6). Read-only; agent_runtime may execute it.\nselect option_no, option_type, lines, total_qty,\n       confirmed_date::text as confirmed_date, meets_need_by\n  from s4.promise_options($1, $2::int, upper($3), nullif($4, '')::date)\n order by option_no;",
+        "options": {
+          "queryReplacement": "={{ $json.model }},{{ $json.quantity }},{{ $json.region }},{{ $json.need_by }}"
+        }
+      },
+      "id": "7290431b-5dbd-4431-a857-2574b01935a8",
+      "name": "Get delivery options (s4.promise_options)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic rule (SPEC.md section 9): recommend the earliest option that meets the\n// need-by date, otherwise the earliest overall. Options arrive sorted by date from\n// s4.promise_options. No model is involved, so this step can't invent a date.\nconst req = $('When called by WF4').first().json;\nconst options = $input.all().map(i => i.json).filter(o => o.option_no != null);\nconst rec = options.find(o => o.meets_need_by === true) ?? options[0] ?? null;\n\nconst summary = options.length\n  ? `s4.promise_options: ${options.length} option(s), recommends option ${rec.option_no} ` +\n    `(${rec.confirmed_date}, ${rec.meets_need_by ? 'meets' : 'misses'} need-by)`\n  : `s4.promise_options: no options for ${req.quantity} x ${req.model} to ${req.region}`;\n\nreturn [{ json: {\n  agent: 'supply_planning',\n  status: options.length ? 'ok' : 'unknown',\n  proposed_action: { type: 'none', fields: {} },\n  recommendation: rec && {\n    option_no: rec.option_no,\n    reason: rec.meets_need_by\n      ? 'Earliest option that meets the need-by date'\n      : 'No option meets the need-by date; this is the earliest overall',\n  },\n  options,\n  evidence: options.map(o => ({\n    source: 'capacity',\n    ref: `s4.promise_options option ${o.option_no} of ${options.length}`,\n    excerpt: `confirmed ${o.confirmed_date}, ${o.meets_need_by ? 'meets' : 'misses'} need-by`,\n  })),\n  cost_estimate_usd: 0,\n  summary,\n  request: req,\n}}];"
+      },
+      "id": "d87e3c20-6057-4958-b14b-f46ee0a2554d",
+      "name": "Apply recommendation rule (no LLM)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One row for ops.agent_runs, so the Control Tower feed shows this step (tagged No LLM).\n// run_id comes from WF4. The fallback id is only for running WF7 by hand while testing.\nconst r = $input.first().json;\nreturn [{ json: {\n  run_id: r.request.run_id || '00000000-0000-4000-8000-000000000000',\n  agent: 'supply_planning_worker',\n  model: 'none (deterministic)',\n  input: JSON.stringify(r.request),\n  output: JSON.stringify({ summary: r.summary, status: r.status,\n                           recommendation: r.recommendation, options: r.options,\n                           evidence: r.evidence }),\n}}];"
+      },
+      "id": "88fe651b-c4d6-4a99-9c7a-83ad2c71721f",
+      "name": "Shape log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "agent_runs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "4a87de5d-2507-4225-ab0d-3abc9eb09dd9",
+      "name": "Log to ops.agent_runs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The last node's output is what WF4's agent receives as the tool result.\nreturn $('Apply recommendation rule (no LLM)').all();"
+      },
+      "id": "b0b5f829-3a55-4e32-bbb6-7af49b398a13",
+      "name": "Return result to WF4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by WF4": {
+      "main": [
+        [
+          {
+            "node": "Get delivery options (s4.promise_options)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get delivery options (s4.promise_options)": {
+      "main": [
+        [
+          {
+            "node": "Apply recommendation rule (no LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply recommendation rule (no LLM)": {
+      "main": [
+        [
+          {
+            "node": "Shape log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape log row": {
+      "main": [
+        [
+          {
+            "node": "Log to ops.agent_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to ops.agent_runs": {
+      "main": [
+        [
+          {
+            "node": "Return result to WF4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

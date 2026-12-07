@@ -31,7 +31,9 @@ The prototype proves one claim: one governed agent layer can act on S/4HANA from
 - SoD and approval limits are enforced by triggers on `ops.approvals`. Don't re-implement them in the UI; just show the DB's error message.
 - `ops.audit_log` is append-only and survives `ops.reset_demo()`. Filter UI feeds by `demo_session_id`.
 - Every call and row carries a `run_id` (event id or request id).
-- Run order: `tmhna_schema_v0.2.sql`, `migrations/001_v0.3_fleet_order.sql`, `seed/tmhna_seed_v0.3.sql` (the seed ends with `kg.sync_from_s4()` and `ops.snapshot_seed()`).
+- Run order: `tmhna_schema_v0.2.sql`, `migrations/001_v0.3_fleet_order.sql`, `migrations/002_chat_memory.sql`, `migrations/003_rls_read_policies.sql`, `seed/tmhna_seed_v0.3.sql` (the seed ends with `kg.sync_from_s4()` and `ops.snapshot_seed()`).
+- Supabase switches row-level security on for every new table. RLS with no policy hides all rows from `agent_runtime` and `s4_gateway` (security definer functions are unaffected). Every new `s4` table needs the "n8n roles read" select policy (see migration 003); new `ops`/`kg`/`chat` tables need policies too. Local Postgres doesn't auto-enable RLS, so tests must enable it explicitly.
+- Chat memory (WF4) lives in schema `chat` (never exposed). `agent_runtime` can create tables only there, and its search_path starts with `chat`, so always schema-qualify `s4.`, `ops.` and `kg.` in workflow SQL.
 - Delivery dates come only from `s4.promise_options()`. The gate re-derives every line's date and capacity (`date_supported`, `capacity_available`) and `s4.post_sales_order()` refuses to overbook.
 - `ops.check_approval()` gives the two-person-rule message when the same approver decides twice; show it as-is.
 

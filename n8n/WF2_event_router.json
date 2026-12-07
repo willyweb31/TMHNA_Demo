@@ -1,0 +1,343 @@
+{
+  "name": "TMHNA WF2 Event router",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "event_id"
+            }
+          ]
+        }
+      },
+      "id": "7ff83040-ada0-4675-96bc-6aebb9dfcb13",
+      "name": "When called by WF1 (event_id)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select id::text as event_id, event_type, equipment, fault_code, severity, status\n  from ops.events where id = $1::uuid;",
+        "options": {
+          "queryReplacement": "={{ $json.event_id }}"
+        }
+      },
+      "id": "81dbc445-5a6e-4332-a713-1038da1742ea",
+      "name": "Read event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2f7096ab-8adc-44bc-a7ba-0bb939f209a9",
+              "leftValue": "={{ $json.event_type }}",
+              "rightValue": "truck_fault",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f4d7e540-7b59-4faa-9121-1a56a9e490b8",
+      "name": "Truck fault?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update ops.events set status = 'routed' where id = $1::uuid;",
+        "options": {
+          "queryReplacement": "={{ $('Read event').first().json.event_id }}"
+        }
+      },
+      "id": "d799fb64-bf73-4258-ae37-0ed7e751ea1d",
+      "name": "Mark event routed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        660,
+        -100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Router step for the feed: deterministic Switch, no LLM (SPEC.md section 3).\nconst e = $('Read event').first().json;\nreturn [{ json: {\n  actor_type: 'system', actor_id: 'event_router', action: 'routed',\n  object_type: 'event', object_id: e.event_id, run_id: e.event_id,\n  detail: JSON.stringify({ event_type: e.event_type, equipment: e.equipment, fault_code: e.fault_code, to: 'fault_orchestrator', llm: false }),\n}}];"
+      },
+      "id": "c647e021-d779-40e8-beab-a2dcb16a3dd7",
+      "name": "Shape routed audit row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "862274ef-dcbc-4c33-b56a-024bab6f6b69",
+      "name": "Log routing (ops.audit_log)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "TMHNA WF3 Fault orchestrator"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $('Read event').first().json.event_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "2da9811b-ccb4-463e-8176-1d15a4603759",
+      "name": "Start WF3 fault orchestrator (enable when WF3 exists)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update ops.events set status = 'ignored' where id = $1::uuid;",
+        "options": {
+          "queryReplacement": "={{ $('Read event').first().json.event_id }}"
+        }
+      },
+      "id": "629fbd2e-6680-4fb6-8a36-ab5046a66f27",
+      "name": "Mark event ignored (no route)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        660,
+        120
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Router step for the feed: deterministic Switch, no LLM (SPEC.md section 3).\nconst e = $('Read event').first().json;\nreturn [{ json: {\n  actor_type: 'system', actor_id: 'event_router', action: 'not_routed',\n  object_type: 'event', object_id: e.event_id, run_id: e.event_id,\n  detail: JSON.stringify({ event_type: e.event_type, equipment: e.equipment, fault_code: e.fault_code, reason: 'no route for this event type', llm: false }),\n}}];"
+      },
+      "id": "90fdd749-b80d-4921-a1ce-a8f8b9406f41",
+      "name": "Shape unrouted audit row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "db9c8583-2c97-4284-9619-c0b923af6339",
+      "name": "Log no route (ops.audit_log)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1100,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "When called by WF1 (event_id)": {
+      "main": [
+        [
+          {
+            "node": "Read event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read event": {
+      "main": [
+        [
+          {
+            "node": "Truck fault?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Truck fault?": {
+      "main": [
+        [
+          {
+            "node": "Mark event routed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark event ignored (no route)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark event routed": {
+      "main": [
+        [
+          {
+            "node": "Shape routed audit row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape routed audit row": {
+      "main": [
+        [
+          {
+            "node": "Log routing (ops.audit_log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log routing (ops.audit_log)": {
+      "main": [
+        [
+          {
+            "node": "Start WF3 fault orchestrator (enable when WF3 exists)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark event ignored (no route)": {
+      "main": [
+        [
+          {
+            "node": "Shape unrouted audit row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape unrouted audit row": {
+      "main": [
+        [
+          {
+            "node": "Log no route (ops.audit_log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

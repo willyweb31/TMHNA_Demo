@@ -1,0 +1,153 @@
+{
+  "name": "TMHNA WF10 Reset",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tmhna/reset",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+        }
+      },
+      "id": "29b84b43-d548-474f-a50b-e26f324b85d9",
+      "name": "Reset webhook (POST /tmhna/reset)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "082ea165-8dbf-474b-b700-8f1d158a5064"
+    },
+    {
+      "parameters": {
+        "url": "https://sjbjxtrvawqscqpusedm.supabase.co/auth/v1/user",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_zLgxfVGCyZrdlOYIFs6AoQ_QNBZq8HB"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.headers.authorization }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "059d457a-4afc-45d1-b652-c31ee5abcb83",
+      "name": "Verify Supabase sign-in",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"error\": \"Not signed in. Sign in again and retry.\"\n}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "d8f782be-7ac2-4a8f-8a4b-bc87974a6a08",
+      "name": "Reply 401 not signed in",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- S/4 back to the seed, run tables cleared, new demo session. audit_log is kept\n-- (the 'audit survives reset' point). Only s4_gateway may run this.\nselect ops.reset_demo($1)::text as demo_session_id;",
+        "options": {
+          "queryReplacement": "={{ 'Control Tower reset by ' + $json.body.email }}"
+        }
+      },
+      "id": "3d896d35-c105-4694-94f5-bb22e5646a98",
+      "name": "Reset demo (ops.reset_demo)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'reset', demo_session_id: $json.demo_session_id }) }}",
+        "options": {}
+      },
+      "id": "1f23cb32-070d-4d5c-bb0e-3dc2686aea79",
+      "name": "Reply reset done",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Reset webhook (POST /tmhna/reset)": {
+      "main": [
+        [
+          {
+            "node": "Verify Supabase sign-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Supabase sign-in": {
+      "main": [
+        [
+          {
+            "node": "Reset demo (ops.reset_demo)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 401 not signed in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset demo (ops.reset_demo)": {
+      "main": [
+        [
+          {
+            "node": "Reply reset done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

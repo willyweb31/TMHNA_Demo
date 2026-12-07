@@ -258,8 +258,8 @@ on conflict (id) do update set label = excluded.label, props = excluded.props;
 insert into kg.nodes (id, node_type, label, props) values
   ('sop:SOP-SVC-014', 'sop', 'Mast height encoder replacement (Raymond 7500)',  '{"process":"service"}'),
   ('sop:SOP-SVC-022', 'sop', 'Traction motor diagnosis and replacement (Toyota 8FBE20U)', '{"process":"service"}'),
-  ('sop:SOP-SVC-031', 'sop', 'Hydraulic pump replacement (Toyota)',              '{"process":"service"}'),
-  ('sop:SOP-PRT-007', 'sop', 'Line-side bin replenishment',                      '{"process":"parts"}')
+  ('sop:SOP-SVC-031', 'sop', 'Hydraulic pump replacement (Toyota)',              '{"process":"service"}')
+  -- SOP-PRT-007 (bin replenishment) removed 12/7 with the bin-low beat
 on conflict (id) do update set label = excluded.label, props = excluded.props;
 
 insert into kg.edges (src, rel, dst, props) values

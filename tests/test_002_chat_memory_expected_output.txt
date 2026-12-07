@@ -1,0 +1,26 @@
+=== M1 agent_runtime runs n8n chat memory startup and writes a message
+       search_path        
+--------------------------
+ chat, public, extensions
+(1 row)
+psql:tests/test_002_chat_memory.sql:12: NOTICE:  relation "n8n_chat_histories" already exists, skipping
+ session_id  | type  
+-------------+-------
+ chat-test-1 | human
+(1 row)
+ rows_in_chat_schema 
+---------------------
+                   1
+(1 row)
+--- agent_runtime still cannot create tables in s4 or ops (expect 2 permission errors)
+psql:tests/test_002_chat_memory.sql:19: ERROR:  permission denied for schema s4
+LINE 1: create table s4.sneaky (x int);
+                     ^
+psql:tests/test_002_chat_memory.sql:20: ERROR:  permission denied for schema ops
+LINE 1: create table ops.sneaky (x int);
+                     ^
+--- the chat schema is not exposed to the browser role
+ authenticated_can_use_chat 
+----------------------------
+ f
+(1 row)

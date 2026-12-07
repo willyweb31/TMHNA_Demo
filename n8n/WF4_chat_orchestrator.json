@@ -1,0 +1,964 @@
+{
+  "name": "TMHNA WF4 Chat orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tmhna/chat",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+        }
+      },
+      "id": "fb48787f-675c-43a9-827a-b4e393a00a5b",
+      "name": "Chat webhook (POST /tmhna/chat)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        -352
+      ],
+      "webhookId": "3758af30-aa9c-4f65-a913-6d8d5e4eb589"
+    },
+    {
+      "parameters": {
+        "url": "https://sjbjxtrvawqscqpusedm.supabase.co/auth/v1/user",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "sb_publishable_zLgxfVGCyZrdlOYIFs6AoQ_QNBZq8HB"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.headers.authorization }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "31ba3ea3-9377-4786-8964-b18c8e818d30",
+      "name": "Verify Supabase sign-in",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -336,
+        -352
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"error\": \"Not signed in. Sign in again and retry.\"\n}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "33282a81-96be-4995-89e1-025453e3174d",
+      "name": "Reply 401 not signed in",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -112,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select ops.demo_as_of()::text as as_of;",
+        "options": {}
+      },
+      "id": "c312881a-ba23-4c29-b9ce-b60964438cb9",
+      "name": "Get planning date",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -112,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Row for ops.requests: the human entry point (SPEC.md section 5).\n// user_id comes from Supabase's answer, never from the request body.\nreturn [{ json: {\n  channel: 'web',\n  user_id: $('Verify Supabase sign-in').first().json.body.id,\n  message: $('Chat webhook (POST /tmhna/chat)').first().json.body.message,\n}}];"
+      },
+      "id": "a46a6fe0-1458-4a0e-9a18-5d294e562c81",
+      "name": "Shape request row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "requests"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "persona",
+              "displayName": "persona",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "response",
+              "displayName": "response",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "36ff2ae8-b14d-4188-96b3-108e3475dccf",
+      "name": "Log request (ops.requests)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        320,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Inputs for the agent and its tools. run_id is the new ops.requests id (a real uuid);\n// the browser's own run_id is ignored. session_id keys the chat memory.\nconst body = $('Chat webhook (POST /tmhna/chat)').first().json.body;\nconst req = $input.first().json;\nreturn [{ json: {\n  chatInput: body.message,\n  session_id: body.session_id || req.id,\n  run_id: req.id,\n  user_id: req.user_id,\n  as_of: $('Get planning date').first().json.as_of,\n}}];"
+      },
+      "id": "d59b0f29-2749-4fde-beaf-46ce4f435a9d",
+      "name": "Prepare agent input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=You are the TMHNA sales and service assistant. You help dealers order forklifts and answer service questions. Today's planning date is {{ $json.as_of }}; read dates like \"March 1\" relative to it (the next March 1 after it).\n\nRules you must follow:\n1. Before calling get_delivery_options you need four things: the truck model code, the quantity, the delivery region as a two-letter US state code, and the need-by date as YYYY-MM-DD. If anything is missing or unclear, ask ONE short question. Never guess.\n2. Use list_truck_models to turn a description (for example \"electric reach truck\") into a model code. If exactly one model fits, name it and ask the dealer to confirm it before checking delivery.\n3. Never state a date, quantity, plant or price that a tool did not return. You do not calculate delivery dates; the delivery system does.\n4. When get_delivery_options returns: say how many options there are and whether any meets the need-by date, then recommend the option in its \"recommendation\" field with one plain-English reason (for example, splitting across two plants to make the date). The screen shows each option as a card, so do not list every line.\n5. When the dealer explicitly confirms an option (for example \"confirm option 1\"), call place_fleet_order once with that option number and the same model, quantity, region and need-by date you used for get_delivery_options. Then say the order was submitted for approval and that the approval system decides who must sign off; never state an approval tier, price or outcome yourself. If place_fleet_order fails, say nothing was submitted and why. Never call it without an explicit confirmation.\n6. Keep replies under 80 words. Plain English, no markdown tables. Write dates for people, like \"March 1, 2027\", not 2027-03-01.",
+          "maxIterations": 6
+        }
+      },
+      "id": "76699871-7b8e-4020-aaa5-4a9623a1be65",
+      "name": "Chat orchestrator (Sonnet)",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        784,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-sonnet-5-5"
+        },
+        "options": {
+          "maxTokensToSample": 1024,
+          "temperature": 0
+        }
+      },
+      "id": "daf7876a-b11e-4ae0-bc2f-9261d85133de",
+      "name": "Claude Sonnet 5.5",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        640,
+        -112
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "a7K9xTqfEb2dAk3U",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.session_id }}",
+        "contextWindowLength": 10
+      },
+      "id": "9f204383-5949-4189-8ad6-c60bd36917f8",
+      "name": "Chat memory (Postgres)",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        784,
+        -112
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Lists the finished truck models TMHNA sells: model code, description, brand, capacity class and list price. Use it to map a dealer's description to a model code.",
+        "operation": "executeQuery",
+        "query": "select model, description, brand, capacity_class, list_price from s4.truck_model order by model;",
+        "options": {}
+      },
+      "id": "9c9c9509-8bf0-48c1-8f38-6489bf6780d8",
+      "name": "list_truck_models",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.5,
+      "position": [
+        928,
+        -112
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Gets delivery options for a truck order from the plants' finished stock and production capacity, plus the recommended option. Call it only when you know model code, quantity, region and need-by date.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "ZOcPj7hzEYMcszUv",
+          "cachedResultName": "TMHNA WF7 Supply Planning worker"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $json.run_id }}",
+            "model": "={{ $fromAI('model', 'Truck model code from list_truck_models, for example 7500-R45TT', 'string') }}",
+            "quantity": "={{ $fromAI('quantity', 'Number of trucks', 'number') }}",
+            "region": "={{ $fromAI('region', 'Delivery region as a two-letter US state code, for example OH', 'string') }}",
+            "need_by": "={{ $fromAI('need_by', 'Need-by date as YYYY-MM-DD', 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "region",
+              "displayName": "region",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "need_by",
+              "displayName": "need_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "ad65f6da-b9af-467a-9e27-42945c334109",
+      "name": "get_delivery_options",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1152,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- WF7 logs its options under this run_id; read them back so the browser gets the\n-- database's options, not the model's retelling of them.\nselect output\n  from ops.agent_runs\n where run_id = $1::uuid and agent = 'supply_planning_worker'\n order by id desc\n limit 1;",
+        "options": {
+          "queryReplacement": "={{ $('Prepare agent input').first().json.run_id }}"
+        }
+      },
+      "id": "4f68c884-654b-4409-9081-8bee020fbcfb",
+      "name": "Get options from WF7",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1056,
+        -352
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Response for the Assistant page: {run_id, reply, citations[], options[]?, proposal_id?}.\n// Options come straight from WF7's logged output and the proposal id from the database,\n// never from the model's text, so every date and the order itself are what the system holds.\nconst prep = $('Prepare agent input').first().json;\nconst reply = $('Chat orchestrator (Sonnet)').first().json.output;\nconst sp = $('Get options from WF7').first().json.output;   // undefined if WF7 wasn't called this turn\nconst worker = typeof sp === 'string' ? JSON.parse(sp) : sp;\nconst options = worker?.options ?? [];\nconst proposalId = $input.first().json.proposal_id;          // set if WF4b ran this turn\nreturn [{ json: {\n  run_id: prep.run_id,\n  reply,\n  citations: worker?.evidence ?? [],\n  ...(options.length ? { options } : {}),\n  ...(proposalId ? { proposal_id: proposalId } : {}),\n}}];"
+      },
+      "id": "1c541f9a-8af4-4653-8b5c-15559fbd780f",
+      "name": "Build response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "0e999d71-f095-4b07-96c7-8d536a65eb40",
+      "name": "Reply to browser",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One ops.agent_runs row for the orchestrator step, with a one-line summary for the feed.\nconst r = $input.first().json;\nconst prep = $('Prepare agent input').first().json;\nreturn [{ json: {\n  run_id: r.run_id,\n  agent: 'chat_orchestrator',\n  model: 'claude-sonnet-5-5',\n  input: JSON.stringify({ message: prep.chatInput, session_id: prep.session_id }),\n  output: JSON.stringify({\n    summary: r.proposal_id ? 'Submitted the confirmed option for approval'\n           : r.options ? `Presented ${r.options.length} delivery option(s)` : String(r.reply).slice(0, 120),\n    reply: r.reply,\n  }),\n}}];"
+      },
+      "id": "4edbdadd-60af-4d5a-921b-87df2dd3d480",
+      "name": "Shape agent log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "agent_runs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "agent",
+              "displayName": "agent",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output",
+              "displayName": "output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latency_ms",
+              "displayName": "latency_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input_tokens",
+              "displayName": "input_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output_tokens",
+              "displayName": "output_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "4fb34edc-7762-4846-92d4-a8bad1bb9b83",
+      "name": "Log to ops.agent_runs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1904,
+        -352
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Submits the delivery option the dealer explicitly confirmed (for example 'confirm option 1') as a sales order for approval. Call it ONLY after an explicit confirmation, once per order. Pass the option number and the same model, quantity, region and need-by date you used for get_delivery_options. It returns the proposal id; it does not decide approval.",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "TMHNA WF4b Place fleet order"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "option_no": "={{ $fromAI('option_no', 'The option number the dealer confirmed, for example 1', 'number') }}",
+            "model": "={{ $fromAI('model', 'Same truck model code used for get_delivery_options, for example 7500-R45TT', 'string') }}",
+            "quantity": "={{ $fromAI('quantity', 'Same number of trucks used for get_delivery_options', 'number') }}",
+            "region": "={{ $fromAI('region', 'Same two-letter US state code used for get_delivery_options, for example OH', 'string') }}",
+            "need_by": "={{ $fromAI('need_by', 'Same need-by date used for get_delivery_options, as YYYY-MM-DD', 'string') }}",
+            "run_id": "={{ $json.run_id }}",
+            "user_id": "={{ $json.user_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "option_no",
+              "displayName": "option_no",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "quantity",
+              "displayName": "quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "region",
+              "displayName": "region",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "need_by",
+              "displayName": "need_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "959b44cf-5465-4e21-a3da-44b4e377bb9f",
+      "name": "place_fleet_order",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1312,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- WF4b logs the proposal under this run_id when the dealer confirms an option.\n-- Its id goes back to the browser, which then follows the proposal live (tier, approvals).\nselect id::text as proposal_id\n  from ops.proposed_transactions\n where run_id = $1::uuid and action = 'create_sales_order'\n order by created_at desc\n limit 1;",
+        "options": {
+          "queryReplacement": "={{ $('Prepare agent input').first().json.run_id }}"
+        }
+      },
+      "id": "8fb219d8-a61e-487c-af56-06773b6bcb01",
+      "name": "Get proposal from this run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1166,
+        -512
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat webhook (POST /tmhna/chat)": {
+      "main": [
+        [
+          {
+            "node": "Verify Supabase sign-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Supabase sign-in": {
+      "main": [
+        [
+          {
+            "node": "Get planning date",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 401 not signed in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get planning date": {
+      "main": [
+        [
+          {
+            "node": "Shape request row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape request row": {
+      "main": [
+        [
+          {
+            "node": "Log request (ops.requests)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log request (ops.requests)": {
+      "main": [
+        [
+          {
+            "node": "Prepare agent input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare agent input": {
+      "main": [
+        [
+          {
+            "node": "Chat orchestrator (Sonnet)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat orchestrator (Sonnet)": {
+      "main": [
+        [
+          {
+            "node": "Get options from WF7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get options from WF7": {
+      "main": [
+        [
+          {
+            "node": "Get proposal from this run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build response": {
+      "main": [
+        [
+          {
+            "node": "Reply to browser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply to browser": {
+      "main": [
+        [
+          {
+            "node": "Shape agent log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape agent log row": {
+      "main": [
+        [
+          {
+            "node": "Log to ops.agent_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Sonnet 5.5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Chat orchestrator (Sonnet)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat memory (Postgres)": {
+      "ai_memory": [
+        [
+          {
+            "node": "Chat orchestrator (Sonnet)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "list_truck_models": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chat orchestrator (Sonnet)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_delivery_options": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chat orchestrator (Sonnet)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "place_fleet_order": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chat orchestrator (Sonnet)",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get proposal from this run": {
+      "main": [
+        [
+          {
+            "node": "Build response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b51ecfac-164b-425f-a3c1-114637d02bc5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "NcHMRfxvyoJKw9hO",
+  "tags": []
+}

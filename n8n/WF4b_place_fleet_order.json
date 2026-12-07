@@ -1,0 +1,289 @@
+{
+  "name": "TMHNA WF4b Place fleet order",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "option_no",
+              "type": "number"
+            },
+            {
+              "name": "model"
+            },
+            {
+              "name": "quantity",
+              "type": "number"
+            },
+            {
+              "name": "region"
+            },
+            {
+              "name": "need_by"
+            },
+            {
+              "name": "run_id"
+            },
+            {
+              "name": "user_id"
+            }
+          ]
+        }
+      },
+      "id": "8677f169-5a8a-464e-8f17-3ef421916d59",
+      "name": "When called by WF4",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- The agent only names an option number. The order lines are re-derived here from\n-- s4.promise_options (same inputs, same as-of date), so no line, date or quantity in the\n-- order comes from the model. sold_to comes from the signed-in user's profile, not the chat.\nselect o.option_no, o.option_type, o.lines, o.total_qty,\n       o.confirmed_date::text as confirmed_date, o.meets_need_by,\n       p.business_partner as sold_to\n  from s4.promise_options($1, $2::int, upper($3), nullif($4, '')::date) o\n  left join ops.profiles p on p.user_id = nullif($6, '')::uuid\n where o.option_no = $5::int;",
+        "options": {
+          "queryReplacement": "={{ $json.model }},{{ $json.quantity }},{{ $json.region }},{{ $json.need_by }},{{ $json.option_no }},{{ $json.user_id }}"
+        }
+      },
+      "id": "6d282341-0110-4d9f-b260-51b1494c9c38",
+      "name": "Re-derive the chosen option",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One create_sales_order proposal (SPEC.md section 7). Gate-owned columns (tier, value,\n// checks, status) are left out: a database trigger blanks them anyway.\nconst req = $('When called by WF4').first().json;\nconst opt = $input.first().json;\nif (!req.run_id || !req.user_id) {\n  throw new Error('Missing run_id or user_id from WF4; nothing was submitted.');\n}\nif (!opt.option_no) {\n  throw new Error(`Option ${req.option_no} is no longer available for ${req.quantity} x ${req.model} to ${req.region}. ` +\n                  'Nothing was submitted. Check delivery options again.');\n}\nif (!opt.sold_to) {\n  throw new Error('This user has no dealer account (ops.profiles.business_partner), so no order was submitted.');\n}\nreturn [{ json: {\n  run_id: req.run_id,\n  origin: 'human',\n  action: 'create_sales_order',\n  payload: JSON.stringify({\n    sold_to: opt.sold_to,\n    ship_to_region: String(req.region).toUpperCase(),\n    requested_delivery_date: req.need_by,\n    lines: opt.lines,\n  }),\n  worker_statuses: JSON.stringify({ supply_planning: 'ok' }),\n  evidence: JSON.stringify([{\n    source: 'capacity',\n    ref: `s4.promise_options option ${opt.option_no}`,\n    excerpt: `confirmed ${opt.confirmed_date}, ${opt.meets_need_by ? 'meets' : 'misses'} need-by ${req.need_by}`,\n  }]),\n  proposed_by: 'chat_orchestrator',\n  requested_by: req.user_id,\n}}];"
+      },
+      "id": "4cd5e0d2-0ff6-4a4a-9dbc-55753e90dcca",
+      "name": "Build proposal row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "proposed_transactions"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "71fc7929-5524-4e0a-a9f7-f83c76871f14",
+      "name": "Insert proposal (ops.proposed_transactions)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "TMHNA WF9 S4 gateway"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "proposal_id": "={{ $json.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "proposal_id",
+              "displayName": "proposal_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "59ae90c6-030e-4b4a-b70d-cf55ad422d39",
+      "name": "Start WF9 gateway (don't wait)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Feed row for the Control Tower: what was proposed, with no tier (the gate decides that).\nconst p = $('Insert proposal (ops.proposed_transactions)').first().json;\nconst opt = $('Re-derive the chosen option').first().json;\nreturn [{ json: {\n  run_id: p.run_id,\n  agent: 'order_placement',\n  model: 'none (deterministic)',\n  input: JSON.stringify($('When called by WF4').first().json),\n  output: JSON.stringify({\n    summary: `Proposed sales order: option ${opt.option_no}, ${opt.total_qty} trucks, confirmed ${opt.confirmed_date}; sent to the gate`,\n    proposal_id: p.id,\n  }),\n}}];"
+      },
+      "id": "b389eb00-a6ee-4124-ae4b-244cef9ceec5",
+      "name": "Shape log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "agent_runs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "eeada72f-4615-4895-b73f-0ac6002ca49d",
+      "name": "Log to ops.agent_runs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// What the chat agent learns. It must not state the approval tier or price: the gate\n// computes those, and the Order panel shows them live from the database.\nconst p = $('Insert proposal (ops.proposed_transactions)').first().json;\nconst opt = $('Re-derive the chosen option').first().json;\nreturn [{ json: {\n  status: 'submitted',\n  proposal_id: p.id,\n  option_no: opt.option_no,\n  total_qty: opt.total_qty,\n  confirmed_date: opt.confirmed_date,\n  note: 'Submitted to the approval gate. Do not state the approval tier or price; the order panel shows them.',\n}}];"
+      },
+      "id": "4484e4ea-1d14-4d63-91f8-2bad69daa46a",
+      "name": "Return result to WF4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by WF4": {
+      "main": [
+        [
+          {
+            "node": "Re-derive the chosen option",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-derive the chosen option": {
+      "main": [
+        [
+          {
+            "node": "Build proposal row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build proposal row": {
+      "main": [
+        [
+          {
+            "node": "Insert proposal (ops.proposed_transactions)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert proposal (ops.proposed_transactions)": {
+      "main": [
+        [
+          {
+            "node": "Start WF9 gateway (don't wait)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start WF9 gateway (don't wait)": {
+      "main": [
+        [
+          {
+            "node": "Shape log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape log row": {
+      "main": [
+        [
+          {
+            "node": "Log to ops.agent_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to ops.agent_runs": {
+      "main": [
+        [
+          {
+            "node": "Return result to WF4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

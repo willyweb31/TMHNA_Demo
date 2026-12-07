@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Schema test harness. Run from anywhere: tests/run_tests.sh
 # Needs createdb/dropdb/psql for Postgres 16+ with pgvector and pgcrypto available.
-# Creates and drops three throwaway databases: tmhna_t_v02, tmhna_t_v02m, tmhna_t_v03.
+# Creates and drops five throwaway databases: tmhna_t_v02, tmhna_t_v02m, tmhna_t_v03, tmhna_t_m002, tmhna_t_m003.
 set -u
 cd "$(dirname "$0")/.."
 OUT=tests/out
 mkdir -p "$OUT"
 PSQL="psql -X -q"
+MIGRATIONS="migrations/001_v0.3_fleet_order.sql migrations/002_chat_memory.sql migrations/003_rls_read_policies.sql"
 fail=0
 
 fresh() {   # fresh <db> <sql files...>: new database with the stubs and the given schema files
@@ -37,17 +38,30 @@ fresh tmhna_t_v02 tmhna_schema_v0.2.sql || exit 1
 $PSQL -d tmhna_t_v02 -f tests/test_v0.2.sql > "$OUT/v02.txt" 2>&1
 check "v0.2 baseline" "$OUT/v02.txt" tests/test_v0.2_expected_output.txt 10
 
-# 2. v0.2 tests on v0.2 + migration 001 (regression: v0.3 changes nothing v0.2 relied on)
-fresh tmhna_t_v02m tmhna_schema_v0.2.sql migrations/001_v0.3_fleet_order.sql || exit 1
+# 2. v0.2 tests on v0.2 + all migrations (regression: later changes break nothing v0.2 relied on)
+fresh tmhna_t_v02m tmhna_schema_v0.2.sql $MIGRATIONS || exit 1
 $PSQL -d tmhna_t_v02m -f tests/test_v0.2.sql > "$OUT/v02_migrated.txt" 2>&1
-check "v0.2 regression on v0.3" "$OUT/v02_migrated.txt" tests/test_v0.2_expected_output.txt 10
+check "v0.2 regression on migrations" "$OUT/v02_migrated.txt" tests/test_v0.2_expected_output.txt 10
 
-# 3. v0.3 tests on v0.2 + migration 001 + the real v0.3 seed (test-only password)
-fresh tmhna_t_v03 tmhna_schema_v0.2.sql migrations/001_v0.3_fleet_order.sql || exit 1
+# 3. v0.3 tests on v0.2 + all migrations + the real v0.3 seed (test-only password)
+fresh tmhna_t_v03 tmhna_schema_v0.2.sql $MIGRATIONS || exit 1
 sed '/v_password text :=/s/CHANGE_ME_demo_password/local-test-only/' seed/tmhna_seed_v0.3.sql \
   | $PSQL -d tmhna_t_v03 -v ON_ERROR_STOP=1 > "$OUT/load_seed_v0.3.log" 2>&1 \
   || { echo "LOAD FAILED: seed v0.3 (see $OUT/load_seed_v0.3.log)"; exit 1; }
 $PSQL -d tmhna_t_v03 -f tests/test_v0.3.sql > "$OUT/v03.txt" 2>&1
 check "v0.3 fleet order" "$OUT/v03.txt" tests/test_v0.3_expected_output.txt 7
+
+# 4. Migration 002: n8n chat memory works for agent_runtime without wider create rights
+fresh tmhna_t_m002 tmhna_schema_v0.2.sql $MIGRATIONS || exit 1
+$PSQL -d tmhna_t_m002 -f tests/test_002_chat_memory.sql > "$OUT/m002.txt" 2>&1
+check "002 chat memory" "$OUT/m002.txt" tests/test_002_chat_memory_expected_output.txt 2
+
+# 5. Migration 003: with RLS on (as Supabase does), the n8n roles can read S/4 and chat memory, not write S/4
+fresh tmhna_t_m003 tmhna_schema_v0.2.sql $MIGRATIONS || exit 1
+sed '/v_password text :=/s/CHANGE_ME_demo_password/local-test-only/' seed/tmhna_seed_v0.3.sql \
+  | $PSQL -d tmhna_t_m003 -v ON_ERROR_STOP=1 > "$OUT/load_seed_m003.log" 2>&1 \
+  || { echo "LOAD FAILED: seed v0.3 for 003 (see $OUT/load_seed_m003.log)"; exit 1; }
+$PSQL -d tmhna_t_m003 -f tests/test_003_rls_read.sql > "$OUT/m003.txt" 2>&1
+check "003 RLS read access" "$OUT/m003.txt" tests/test_003_rls_read_expected_output.txt 2
 
 exit $fail

@@ -1,0 +1,24 @@
+=== R1 agent_runtime reads S/4 master data (RLS on, read policy present)
+ truck_models | stock_visible | trucks | capacity_weeks 
+--------------+---------------+--------+----------------
+            1 | t             |      6 |             24
+(1 row)
+--- chat memory: n8n startup statement, save and read a message
+psql:tests/test_003_rls_read.sql:16: NOTICE:  relation "n8n_chat_histories" already exists, skipping
+ my_messages 
+-------------
+           1
+(1 row)
+--- still read-only on S/4 (expect 2 permission errors)
+psql:tests/test_003_rls_read.sql:21: ERROR:  permission denied for table truck_model
+psql:tests/test_003_rls_read.sql:22: ERROR:  permission denied for table stock
+=== R2 s4_gateway reads S/4 too
+ truck_models 
+--------------
+            1
+(1 row)
+=== R3 RLS is on for every s4 table, each with the read policy
+ all_rls_on | all_have_policy 
+------------+-----------------
+ t          | t
+(1 row)

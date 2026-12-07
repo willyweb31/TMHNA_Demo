@@ -1,0 +1,541 @@
+{
+  "name": "TMHNA WF9 S4 gateway",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "proposal_id"
+            }
+          ]
+        }
+      },
+      "id": "cf3f5353-0b38-49b5-bbe4-fc0a0ddb058f",
+      "name": "When called (proposal_id)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Deterministic jidoka gate (SPEC.md section 6). The database computes checks, value and\n-- tier from S/4 data; nothing here is passed in by an agent.\nselect id::text as proposal_id, run_id::text as run_id, action, gate_tier,\n       est_value::float8 as est_value, status, gate_reasons\n  from ops.evaluate_gate($1::uuid);",
+        "options": {
+          "queryReplacement": "={{ $json.proposal_id }}"
+        }
+      },
+      "id": "32971471-aae4-40f8-a5f7-9a3ee8413079",
+      "name": "Evaluate gate (ops.evaluate_gate)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "66ebffd3-4c71-4551-aead-7d154457740b",
+              "leftValue": "={{ $json.gate_tier }}",
+              "rightValue": "auto",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9d1b2351-8ea8-4c5d-a5ff-10c9250bd416",
+      "name": "Auto tier?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- The only path to S/4 (SPEC.md section 6): re-checks approval, posts atomically,\n-- idempotent. If S/4 refuses (stock or capacity gone) the proposal ends as 'failed'.\nselect id::text as proposal_id, status, s4_document, error\n  from ops.execute_proposal($1::uuid);",
+        "options": {
+          "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
+        }
+      },
+      "id": "707519f2-d4a4-4345-a664-5a8a0950deb4",
+      "name": "Execute proposal (auto)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        -160
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Machine runs: the run_id is the ops.events id. Chat runs have no event row, so this\n-- updates nothing for them.\nupdate ops.events\n   set status = case when $1 = 'executed' then 'executed' else 'error' end\n where id = nullif($2, '')::uuid;",
+        "options": {
+          "queryReplacement": "={{ $json.status }},{{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
+        }
+      },
+      "id": "f1f584c9-e28e-4ee6-88d0-20558623e0ed",
+      "name": "Update event (auto)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        -160
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "aac20937-de14-492a-8bbd-2c86f7c1747b",
+              "leftValue": "={{ $json.gate_tier }}",
+              "rightValue": "block",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a6954fb-dd94-4163-aaa7-dad3715bb206",
+      "name": "Needs approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Store where the Approvals page must POST once the decision is final. The host is\n-- rewritten to the public address: port 5678 is blocked from outside IU.\nupdate ops.proposed_transactions set resume_url = $1 where id = $2::uuid;",
+        "options": {
+          "queryReplacement": "={{ $execution.resumeUrl.replace(/^https?:\\/\\/[^/]+/, 'https://agentic.kelley.iu.edu') }},{{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
+        }
+      },
+      "id": "4756b9b6-602b-48d4-90d0-d6065264c185",
+      "name": "Save resume URL",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        40
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update ops.events set status = 'proposed' where id = nullif($1, '')::uuid;",
+        "options": {
+          "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
+        }
+      },
+      "id": "3a1cbf3b-5379-4b80-bb3e-3ce07cf3bd2d",
+      "name": "Mark event proposed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        40
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 24,
+        "resumeUnit": "hours",
+        "options": {}
+      },
+      "id": "63981729-a400-4cea-9934-c4b455f61899",
+      "name": "Wait for approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- The decision lives in the database (ops.approvals triggers set the status).\nselect id::text as proposal_id, status from ops.proposed_transactions where id = $1::uuid;",
+        "options": {
+          "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
+        }
+      },
+      "id": "69933434-5a31-489b-b496-fc1df76c7557",
+      "name": "Check decision",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1680,
+        40
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8573ad19-691b-48d3-a99e-f653a7d83509",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c87c030e-092d-44fb-91dd-0e15ceb55564",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- The only path to S/4 (SPEC.md section 6): re-checks approval, posts atomically,\n-- idempotent. If S/4 refuses (stock or capacity gone) the proposal ends as 'failed'.\nselect id::text as proposal_id, status, s4_document, error\n  from ops.execute_proposal($1::uuid);",
+        "options": {
+          "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
+        }
+      },
+      "id": "25f8d4ff-0ee7-4525-92e3-fc7932ca4738",
+      "name": "Execute proposal (approved)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2160,
+        -60
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: $('Execute proposal (approved)').first().json.status, s4_document: $('Execute proposal (approved)').first().json.s4_document, error: $('Execute proposal (approved)').first().json.error }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "c4f5bcd3-1163-46ac-8ff9-815c004b54f2",
+      "name": "Reply to approver",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Machine runs: the run_id is the ops.events id. Chat runs have no event row, so this\n-- updates nothing for them.\nupdate ops.events\n   set status = case when $1 = 'executed' then 'executed' else 'error' end\n where id = nullif($2, '')::uuid;",
+        "options": {
+          "queryReplacement": "={{ $('Execute proposal (approved)').first().json.status }},{{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
+        }
+      },
+      "id": "b00cd774-9358-4336-873b-6ccd7559a0a0",
+      "name": "Update event (approved)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2640,
+        -60
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: $json.status || 'not_found' }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "db603f3c-3740-4cbd-95c7-bc94d19fbc8a",
+      "name": "Reply not approved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update ops.events set status = 'closed' where id = nullif($1, '')::uuid;",
+        "options": {
+          "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
+        }
+      },
+      "id": "f85f7677-e227-46f9-812a-705acc4d71dd",
+      "name": "Mark event closed (not approved)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2400,
+        160
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "update ops.events set status = 'closed' where id = nullif($1, '')::uuid;",
+        "options": {
+          "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
+        }
+      },
+      "id": "e60dc5c5-4945-47d9-8987-17328858fd71",
+      "name": "Mark event closed (blocked)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        240
+      ],
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "When called (proposal_id)": {
+      "main": [
+        [
+          {
+            "node": "Evaluate gate (ops.evaluate_gate)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate gate (ops.evaluate_gate)": {
+      "main": [
+        [
+          {
+            "node": "Auto tier?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto tier?": {
+      "main": [
+        [
+          {
+            "node": "Execute proposal (auto)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute proposal (auto)": {
+      "main": [
+        [
+          {
+            "node": "Update event (auto)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs approval?": {
+      "main": [
+        [
+          {
+            "node": "Save resume URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark event closed (blocked)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save resume URL": {
+      "main": [
+        [
+          {
+            "node": "Mark event proposed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark event proposed": {
+      "main": [
+        [
+          {
+            "node": "Wait for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for approval": {
+      "main": [
+        [
+          {
+            "node": "Check decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check decision": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Execute proposal (approved)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply not approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute proposal (approved)": {
+      "main": [
+        [
+          {
+            "node": "Reply to approver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply to approver": {
+      "main": [
+        [
+          {
+            "node": "Update event (approved)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply not approved": {
+      "main": [
+        [
+          {
+            "node": "Mark event closed (not approved)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

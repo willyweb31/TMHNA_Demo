@@ -140,7 +140,7 @@ If time runs short, cut beat 3 (the Toyota approval) first; the fleet order alre
 
 ## 5. Data model
 
-Three schemas plus one RAG table. Source of truth: `tmhna_schema_v0.2.sql` plus `migrations/001_v0.3_fleet_order.sql` (changes in section 12).
+Three schemas plus one RAG table and a chat-memory schema. Source of truth: `tmhna_schema_v0.2.sql` plus `migrations/` (001 fleet order, 002 chat memory; changes in section 12).
 
 | Schema | Tables | Role | Replaces (v1) |
 |---|---|---|---|
@@ -148,6 +148,7 @@ Three schemas plus one RAG table. Source of truth: `tmhna_schema_v0.2.sql` plus 
 | `ops` | `profiles`, `telemetry_raw`, `events`, `requests`, `agent_runs`, `gate_rules`, `proposed_transactions`, `approvals`, `audit_log`, `demo_session` | Governance and demo control | `approvals`, `activity_log` |
 | `kg` | `nodes`, `edges` | Knowledge graph for orchestrator grounding | master-data tables |
 | `public` | `sop_documents` + `match_sop_documents()` | RAG store in n8n's Supabase Vector Store shape | `sop_chunks` |
+| `chat` | `n8n_chat_histories` (migration 002) | WF4 conversation memory, keyed by `session_id`. Not exposed to the browser; the only schema where `agent_runtime` may create tables | n/a |
 
 **Key rules**
 - Every call carries a `run_id` (the event id or request id). Every `ops` and `s4` row written during a run stores it, so the feed can stitch a run together.
@@ -214,10 +215,10 @@ The browser reads and listens through Supabase and acts through n8n webhooks; n8
 
 | Endpoint | Called by | Request | Response |
 |---|---|---|---|
-| `POST /tmhna/chat` | Assistant screen | `{run_id, session_id, message}` + bearer token | `{run_id, reply, citations[], options[]?, proposal_id?}` (Respond to Webhook node). `session_id` keys the chat memory; `options[]` drives the option cards |
+| `POST /tmhna/chat` | Assistant screen | `{session_id, message}` + bearer token (a browser `run_id` is ignored; n8n creates the run_id as the new `ops.requests` id and returns it) | `{run_id, reply, citations[], options[]?, proposal_id?}` (Respond to Webhook node). `session_id` keys the chat memory; `options[]` drives the option cards |
 | `POST /tmhna/telemetry/iwarehouse` | Simulator | iWAREHOUSE-style raw payload | `{run_id, status: "accepted"}` |
 | `POST /tmhna/telemetry/myinsights` | Simulator | MyInsights-style raw payload | `{run_id, status: "accepted"}` |
-| `POST <resume_url>` | Control Tower, after a successful approval insert | `{proposal_id}` | `{status, s4_document?}` |
+| `POST <resume_url>` | Approvals screen, only once the proposal's status is final (`approved` or `rejected`) | `{proposal_id}` as a simple CORS request (`text/plain`, no Authorization header, so no preflight; the database re-checks approval) | `{status, s4_document?, error?}` with `Access-Control-Allow-Origin` |
 | `POST /tmhna/reset` | Control Tower | none | `{status: "reset", demo_session_id}` |
 | `GET /tmhna/s4/stock` | Parts worker, chat orchestrator | `product, plant?` | stock rows |
 
@@ -250,11 +251,11 @@ The fog node maps both to one `ops.events` row: `{source_system, event_type: "tr
 
 **Approvals (Supabase, not a webhook)**
 1. The browser inserts into `ops.approvals`: `{proposal_id, decision: "approve" | "reject" | "override", comment, override_payload?}`. The DB trigger checks the approver's role, SoD and approval limit, and refuses a bad insert before n8n is involved.
-2. On success, the browser POSTs the proposal's `resume_url`. The gateway re-checks `ops.approval_satisfied()` before any write, so calling the URL directly can't skip approval.
+2. On success, the browser re-reads the proposal's `status`. Only when it is final (`approved` or `rejected`) does it POST the proposal's `resume_url`. A Wait node resumes once, so calling it after the first of two approvals would end the run before the second approver acts and the order would never post. The gateway re-checks `ops.approval_satisfied()` before any write, so calling the URL directly can't skip approval.
 
 ## 8. n8n workflows
 
-Nine workflows (WF8 retired in v3; numbers kept so exports stay stable). Five call an LLM. The Wait node lives in the gateway (a main workflow), never inside a tool sub-workflow.
+Nine workflows (WF8 retired in v3; numbers kept so exports stay stable). Four call an LLM (WF3, WF4, WF5, WF6). The Wait node lives in the gateway (a main workflow), never inside a tool sub-workflow.
 
 | # | Workflow | Trigger | What it does | LLM? | DB role |
 |---|---|---|---|---|---|
@@ -264,12 +265,12 @@ Nine workflows (WF8 retired in v3; numbers kept so exports stay stable). Five ca
 | WF4 | Chat orchestrator | `/tmhna/chat` | KG lookup, stock read and the Supply Planning worker as tools; asks for missing details (model or capacity class, quantity, delivery region, need-by date) before calling the worker; writes a `create_sales_order` proposal only after the dealer confirms an option (second message, so it uses n8n Postgres chat memory keyed by `session_id`); calls WF9 | Yes | agent_runtime |
 | WF5 | Service worker | tool | SOP retrieval; returns likely component, recommended part and evidence as JSON | Yes | agent_runtime |
 | WF6 | Parts worker | tool | Reads stock (`GET /tmhna/s4/stock`) and KG FITS edges; proposes part, plant and quantity; never writes | Yes, light | agent_runtime |
-| WF7 | Supply Planning worker | tool | Calls `s4.promise_options`; returns the options plus a recommendation in the standard worker schema with `capacity` evidence; never writes | Yes, light | agent_runtime |
+| WF7 | Supply Planning worker | tool | Calls `s4.promise_options`; a code step applies the recommendation rule (earliest option that meets the need-by date, else earliest overall); returns the options plus the recommendation in the standard worker schema with `capacity` evidence; logs to `ops.agent_runs`; never writes S/4 | No (decided 12/7: the rule is mechanical, so a model adds a failure point and no judgment) | agent_runtime |
 | WF8 | Retired in v3 (was the bin-low rule) | | | | |
-| WF9 | S/4 gateway | WF3, WF4 | `evaluate_gate`; auto → `execute_proposal`; single/dual → store `resume_url` with `:5678` removed (blocked outside IU), Wait; on resume → `execute_proposal` (re-checks approval, posts override payload if any, syncs KG) → update event status | No | s4_gateway |
+| WF9 | S/4 gateway | WF3, WF4 (called without waiting for it to finish, since it may pause for approval) | `evaluate_gate`; auto → `execute_proposal`; single/dual → store `resume_url` with `:5678` removed (blocked outside IU), Wait; on resume → `execute_proposal` (re-checks approval, posts override payload if any, syncs KG) → update event status | No | s4_gateway |
 | WF10 | Reset | `/tmhna/reset` | Calls `ops.reset_demo()` | No | s4_gateway |
 
-Every workflow writes `ops.agent_runs` (LLM steps) or `ops.audit_log` (everything else) at each step with the `run_id`, so the Control Tower can stream the run and we can report task time and token cost.
+Every workflow writes `ops.agent_runs` (LLM steps) or `ops.audit_log` (everything else) at each step with the `run_id`, so the Control Tower can stream the run and we can report task time and token cost. Each `ops.agent_runs.output` includes a one-line `summary` in plain English (for example "s4.promise_options: 3 options, recommends option 1"); the Control Tower feed shows it.
 
 ## 9. Agent design
 
@@ -281,7 +282,7 @@ Each agent has a short system prompt, only the tools it needs, temperature 0, an
 | Chat orchestrator | KG lookup, stock read, Supply Planning worker | Ask for any missing detail before calling a worker; answer from tool results only and cite them; never state a date or quantity a tool didn't return; propose a sales order only after the dealer confirms an option; say what you don't know |
 | Service worker | SOP retrieval | Diagnose from the fault code and SOP text only; cite the SOP passage; say `unknown` when unsure |
 | Parts worker | Stock read, KG FITS edges | Propose only parts that fit the model and exist in stock; prefer the nearest plant (NEAREST_DC); report what you checked |
-| Supply Planning worker | `s4.promise_options` | Never invent dates or quantities; recommend the earliest option that meets the need-by date, otherwise the earliest overall, and say why (for example "split across two plants to make March 1") |
+| Supply Planning worker (no LLM, WF7) | `s4.promise_options` | Not a model: a code step recommends the earliest option that meets the need-by date, otherwise the earliest overall. The chat orchestrator explains the choice to the dealer (for example "split across two plants to make March 1") |
 
 **Worker output schema**
 
@@ -305,7 +306,7 @@ Two screens, a shared header, and a persona switcher (sign in as a seeded demo u
 - Reads: supabase-js queries on `ops` and `kg` (exposed schemas)
 - Live: Realtime subscriptions on `ops.events`, `ops.proposed_transactions`, `ops.agent_runs`, `ops.audit_log`, filtered by `demo_session_id`, plus a manual refresh button as a fallback
 - Actions: `fetch` to n8n webhooks with the bearer token
-- Approvals: Supabase insert, then POST `resume_url`
+- Approvals: Supabase insert, then POST `resume_url` once the status is final (see section 7)
 - `s4` is never exposed, so screens read order and capacity facts from proposal payloads, evidence and the audit log
 
 **Screen 1: Assistant (dealer)**
@@ -319,7 +320,7 @@ Two screens, a shared header, and a persona switcher (sign in as a seeded demo u
 - Sales order approvals: lines, requested vs. confirmed date, capacity evidence, gate reasons and the dual "1 of 2" state
 - Live activity feed: one row per step, with timestamp, actor and identity, grouped by `run_id`
 - Device simulator: "Raymond fault (iWAREHOUSE)" and "Toyota fault (MyInsights)" with a truck picker
-- Reset demo button
+- Reset demo button, always visible (judges may explore in free time), with a confirm step. Resetting keeps the audit history, which is worth pointing out to judges
 - Stretch: a small weekly capacity chart that changes when the order posts (needs a read path, since `s4` isn't exposed)
 
 **States to design for:** empty queue, agent working (streamed steps), clarifying question, options awaiting confirm, auto-executed, awaiting approval (single, dual with one of two), approved, overridden, rejected, refusal messages (not an approver, over limit, two-person rule, SoD), error with retry.
@@ -380,6 +381,17 @@ Persona values in `ops.profiles` are `dealer`, `service_manager`, `sales_manager
 - [x] Seed: Raymond 7500 at Greene and Muscatine (A1), 12 finished at Greene, 12 weeks of capacity, Ohio lanes, five demo users
 - [x] Harness: v0.2 tests pass unchanged on the migrated schema; v0.3 tests pass (12/6, on a local copy without pgvector)
 - [ ] Re-run `tests/run_tests.sh` on the unmodified schema once pgvector is installed for local Postgres 16
+
+**Migration 002 (chat memory, 12/7)**, in `migrations/002_chat_memory.sql`, run after 001.
+
+- [x] Schema `chat` with `n8n_chat_histories` in the exact shape n8n's Postgres Chat Memory creates; `agent_runtime` gets create rights on `chat` only, and its search_path starts with `chat`
+- [x] Harness pass 4: n8n's startup statement succeeds as `agent_runtime`; creating tables in `s4` or `ops` is still refused; the browser role can't use `chat`
+
+**Migration 003 (RLS read rules, 12/7)**, in `migrations/003_rls_read_policies.sql`, run after 002.
+
+- [x] Found on the live project: Supabase auto-enabled RLS on every `s4` table and on `chat.n8n_chat_histories` with no policies, so the n8n roles saw 0 rows in S/4 and chat memory couldn't save (gate and posting kept working: security definer)
+- [x] RLS enabled explicitly; `s4` gets a SELECT-only policy for `agent_runtime` and `s4_gateway`; `chat` gets read/write for `agent_runtime`
+- [x] Harness pass 5 (RLS on, like Supabase): both roles read S/4, chat memory saves, S/4 writes still refused; passes 1 to 4 unchanged
 
 ## 13. Acceptance criteria
 

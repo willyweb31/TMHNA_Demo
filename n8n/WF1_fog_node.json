@@ -1,0 +1,458 @@
+{
+  "name": "TMHNA WF1 Fog node",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tmhna/telemetry/iwarehouse",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+        }
+      },
+      "id": "cacaa2f9-6300-4a9a-9527-cab69d410311",
+      "name": "iWAREHOUSE webhook (Raymond)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -120
+      ],
+      "webhookId": "7a3ac5a8-81de-459e-9d97-89b45cef7a7b"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tmhna/telemetry/myinsights",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+        }
+      },
+      "id": "c8c74c16-d53f-4aa7-8f46-ba071e9181ef",
+      "name": "MyInsights webhook (Toyota)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        120
+      ],
+      "webhookId": "10d430b4-1a08-45ae-93f8-0dd0ce0697e9"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remember which telematics system sent this; the raw body is stored exactly as received.\nreturn [{ json: { source_system: 'iWAREHOUSE', payload: JSON.stringify($json.body ?? {}) } }];"
+      },
+      "id": "9c29565c-ef02-461b-8597-5a215dbee8c9",
+      "name": "Tag iWAREHOUSE",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Remember which telematics system sent this; the raw body is stored exactly as received.\nreturn [{ json: { source_system: 'MyInsights', payload: JSON.stringify($json.body ?? {}) } }];"
+      },
+      "id": "05c290fc-eeaa-497f-84b2-79bc58ce891e",
+      "name": "Tag MyInsights",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "telemetry_raw"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "603740f0-548d-4c5e-ac71-5f81715e65a2",
+      "name": "Store raw payload (ops.telemetry_raw)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fog node: map both vendor formats to ONE event shape (SPEC.md section 7). No LLM.\n//   iWAREHOUSE (Raymond): truckSerial, eventCode, eventTime (ISO), hourMeter, siteId\n//   MyInsights (Toyota):  serialNumber, dtc, timestamp (epoch seconds), hours, location{site, zone}\nconst raw = $input.first().json;               // the stored ops.telemetry_raw row\nconst p = typeof raw.payload === 'string' ? JSON.parse(raw.payload) : raw.payload;\nconst iw = raw.source_system === 'iWAREHOUSE';\nconst ev = iw\n  ? { equipment: p.truckSerial, fault_code: p.eventCode, event_time: p.eventTime,\n      hour_meter: p.hourMeter, site: p.siteId, zone: null }\n  : { equipment: p.serialNumber, fault_code: p.dtc,\n      event_time: p.timestamp ? new Date(p.timestamp * 1000).toISOString() : null,\n      hour_meter: p.hours, site: p.location?.site, zone: p.location?.zone ?? null };\nif (!ev.equipment || !ev.fault_code) {\n  throw new Error(`${raw.source_system} payload is missing the truck serial or fault code`);\n}\nreturn [{ json: { raw_id: raw.id, source_system: raw.source_system, ...ev,\n                  fault_code: String(ev.fault_code).toUpperCase() } }];"
+      },
+      "id": "bdbb062e-1f4b-4b4c-a469-0d4ff366e882",
+      "name": "Normalize to one event shape",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Severity comes from the knowledge graph (fault node props), not from the device or a model.\n-- An unknown fault code is treated as 'warning': it still goes through, and the gate's\n-- fault_code_known check then sends it to a human.\nselect coalesce((select props->>'severity' from kg.nodes where id = 'fault:' || $1), 'warning') as severity,\n       exists (select 1 from kg.nodes where id = 'fault:' || $1) as known_fault;",
+        "options": {
+          "queryReplacement": "={{ $json.fault_code }}"
+        }
+      },
+      "id": "2d23414b-919d-429d-8e1f-f5f2ff7ddbff",
+      "name": "Triage severity (KG)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        880,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One ops.events row. Info-level faults are kept for the record but marked 'ignored',\n// so only actionable faults reach the cloud path (SPEC.md section 7).\nconst n = $('Normalize to one event shape').first().json;\nconst t = $input.first().json;\nreturn [{ json: {\n  raw_id: n.raw_id,\n  source_system: n.source_system,\n  event_type: 'truck_fault',\n  equipment: n.equipment,\n  fault_code: n.fault_code,\n  severity: t.severity,\n  fog_node: `fog-${n.site ?? 'unknown'}`,\n  normalized: JSON.stringify({ event_time: n.event_time, hour_meter: n.hour_meter, site: n.site,\n                               zone: n.zone, known_fault: t.known_fault }),\n  status: t.severity === 'info' ? 'ignored' : 'received',\n}}];"
+      },
+      "id": "5158b669-89cd-4eba-96e5-c44f38418157",
+      "name": "Shape event row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "events"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "cfe7f0e9-d7d1-471b-ab4b-d7f8bf0dd048",
+      "name": "Create event (ops.events)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Feed row for the Control Tower (tagged No LLM). The event id is this run's run_id.\nconst e = $input.first().json;\nreturn [{ json: {\n  actor_type: 'system',\n  actor_id: 'fog_node',\n  action: e.status === 'ignored' ? 'event_ignored' : 'event_normalized',\n  object_type: 'event',\n  object_id: e.id,\n  run_id: e.id,\n  detail: JSON.stringify({ source: e.source_system, equipment: e.equipment, fault_code: e.fault_code,\n                           severity: e.severity, fog_node: e.fog_node,\n                           ...(e.status === 'ignored' ? { reason: 'info-level fault, dropped at the edge' } : {}) }),\n}}];"
+      },
+      "id": "d6fc9483-2743-4293-a18e-3296620079a9",
+      "name": "Shape audit row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c0103929-f76e-4c84-a292-3e4008fa525e",
+      "name": "Log fog step (ops.audit_log)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ run_id: $('Create event (ops.events)').first().json.id, status: $('Create event (ops.events)').first().json.status === 'ignored' ? 'ignored' : 'accepted' }) }}",
+        "options": {}
+      },
+      "id": "aaaeec92-98db-40a5-9cec-9cba84db4b96",
+      "name": "Reply to sender",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a792ffc7-aaa3-4b38-bdb3-a8168366bec9",
+              "leftValue": "={{ $('Create event (ops.events)').first().json.status }}",
+              "rightValue": "received",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "65b4e48f-ab84-4ac0-bf5e-170b42f1ae4c",
+      "name": "Actionable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "TMHNA WF2 Event router"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $('Create event (ops.events)').first().json.id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "d8ee0287-9a8d-4eca-b7c4-2db1508f3d91",
+      "name": "Start WF2 router (don't wait)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2420,
+        -80
+      ]
+    }
+  ],
+  "connections": {
+    "iWAREHOUSE webhook (Raymond)": {
+      "main": [
+        [
+          {
+            "node": "Tag iWAREHOUSE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MyInsights webhook (Toyota)": {
+      "main": [
+        [
+          {
+            "node": "Tag MyInsights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag iWAREHOUSE": {
+      "main": [
+        [
+          {
+            "node": "Store raw payload (ops.telemetry_raw)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag MyInsights": {
+      "main": [
+        [
+          {
+            "node": "Store raw payload (ops.telemetry_raw)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store raw payload (ops.telemetry_raw)": {
+      "main": [
+        [
+          {
+            "node": "Normalize to one event shape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize to one event shape": {
+      "main": [
+        [
+          {
+            "node": "Triage severity (KG)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage severity (KG)": {
+      "main": [
+        [
+          {
+            "node": "Shape event row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape event row": {
+      "main": [
+        [
+          {
+            "node": "Create event (ops.events)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create event (ops.events)": {
+      "main": [
+        [
+          {
+            "node": "Shape audit row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape audit row": {
+      "main": [
+        [
+          {
+            "node": "Log fog step (ops.audit_log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log fog step (ops.audit_log)": {
+      "main": [
+        [
+          {
+            "node": "Reply to sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply to sender": {
+      "main": [
+        [
+          {
+            "node": "Actionable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actionable?": {
+      "main": [
+        [
+          {
+            "node": "Start WF2 router (don't wait)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
