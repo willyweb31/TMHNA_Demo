@@ -114,6 +114,8 @@ export function formatActorFriendly(actorId) {
   if (!actorId) return 'System'
   if (actorId === 'chat_orchestrator' || actorId === 'agent_runtime/chat_orchestrator') return 'Sales assistant'
   if (actorId === 'supply_planning_worker') return 'Supply planner'
+  if (actorId === 'order_placement') return 'Order placement'
+  if (actorId === 'reset') return 'Demo reset'
   if (actorId === 'fault_orchestrator' || actorId === 'agent_runtime/fault_orchestrator') return 'Diagnostics assistant'
   if (actorId === 'service_worker') return 'Service guide'
   if (actorId === 'parts_worker') return 'Parts lookup'

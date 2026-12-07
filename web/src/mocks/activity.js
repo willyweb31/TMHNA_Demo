@@ -12,7 +12,7 @@ const at = (s) => `2026-12-17T${s}Z`
 export const ACTIVITY = [
   // Beat 1 + 4: fleet order (human trigger)
   { kind: 'agent_run', ts: at('15:03:20'), run_id: FLEET_RUN_ID, agent: 'chat_orchestrator', model: 'claude-sonnet-5-5', latency_ms: 2140, input_tokens: 1830, output_tokens: 96, summary: 'Asked which model (clarifying question)' },
-  { kind: 'agent_run', ts: at('15:03:51'), run_id: FLEET_RUN_ID, agent: 'supply_planning_worker', model: 'claude-haiku-5-5', latency_ms: 910, input_tokens: 1210, output_tokens: 240, summary: 's4.promise_options: 3 options, recommends option 1' },
+  { kind: 'agent_run', ts: at('15:03:51'), run_id: FLEET_RUN_ID, agent: 'supply_planning_worker', model: 'none (deterministic)', latency_ms: 40, input_tokens: null, output_tokens: null, summary: 's4.promise_options: 3 options, recommends option 1' },
   { kind: 'agent_run', ts: at('15:03:55'), run_id: FLEET_RUN_ID, agent: 'chat_orchestrator', model: 'claude-sonnet-5-5', latency_ms: 2630, input_tokens: 2480, output_tokens: 188, summary: 'Presented 3 options' },
   { kind: 'audit', ts: at('15:04:12'), run_id: FLEET_RUN_ID, actor_type: 'agent', actor_id: 'agent_runtime/chat_orchestrator', action: 'proposal_created', object_type: 'proposed_transaction', object_id: FLEET_PROPOSAL_ID, detail: { action: 'create_sales_order' } },
   { kind: 'audit', ts: at('15:04:12'), run_id: FLEET_RUN_ID, actor_type: 'system', actor_id: 'jidoka_gate', action: 'gate_evaluated', object_type: 'proposed_transaction', object_id: FLEET_PROPOSAL_ID, detail: { tier: 'dual', value: 640000 } },

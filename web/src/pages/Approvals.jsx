@@ -680,12 +680,14 @@ export default function Approvals() {
       : 'Approval recorded (1 of 2). A second, different approver is needed before it posts.'
     if (decided && proposal.resume_url) {
       try {
+        // A "simple" CORS request (text/plain, no Authorization header), so the browser sends
+        // it without a preflight: n8n's Wait-node URLs may not answer preflights. No auth is
+        // needed here because the database re-checks the approval before anything posts
+        // (calling resume_url without a valid approval writes nothing). WF9's reply adds
+        // Access-Control-Allow-Origin so this page can read the result.
         const res = await fetch(proposal.resume_url, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-          },
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
           body: JSON.stringify({ proposal_id: proposal.id }),
         })
         if (res.ok) {

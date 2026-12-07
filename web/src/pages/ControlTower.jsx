@@ -21,18 +21,26 @@ function summarizeRunGroup(rows) {
   const gate = rows.find((r) => r.action === 'gate_evaluated')
   const created = rows.find((r) => r.action === 'create')
 
-  let title = `Run ${first.run_id.slice(0, 8)}`
-  let triggerBadge = 'Agent run'
+  // Session-level audit rows (for example demo_reset) have no run_id; they get their own group
+  let title = first.run_id ? `Run ${String(first.run_id).slice(0, 8)}` : 'Demo session'
+  let triggerBadge = first.run_id ? 'Agent run' : 'Session'
   if (normalized) {
     const d = normalized.detail ?? {}
     title = `${d.source ?? 'Telemetry'} fault · ${d.equipment ?? ''} (${d.fault_code ?? ''})`
     triggerBadge = d.source ?? 'Telemetry'
   } else if (rows.some((r) => r.agent === 'chat_orchestrator' || String(r.actor_id).includes('chat_orchestrator'))) {
-    title = 'Sales order · 20 trucks to Ohio'
+    const ordered = rows.some((r) => r.agent === 'order_placement' || r.action === 'gate_evaluated' || r.action === 'create')
+    const askedOptions = rows.some((r) => r.agent === 'supply_planning_worker')
+    title = ordered ? 'Sales order' : askedOptions ? 'Delivery options' : 'Dealer question'
     triggerBadge = 'Dealer chat'
   }
 
-  let outcome = { label: 'In progress', cls: 'status-awaiting_approval' }
+  // Chat turns that only answered (no proposal) are done, not "in progress"
+  const answeredOnly = !gate && !created && rows.every((r) => r.kind === 'agent_run')
+  let outcome = answeredOnly
+    ? { label: 'Answered', cls: 'status-approved' }
+    : { label: 'In progress', cls: 'status-awaiting_approval' }
+  if (!first.run_id) outcome = { label: 'Reset', cls: 'status-approved' }
   if (created) {
     const docLabel =
       created.object_type === 'sales_order'
@@ -50,6 +58,14 @@ function summarizeRunGroup(rows) {
   return { title, triggerBadge, outcome, latestTs: last.ts }
 }
 
+// Audit 'create' rows carry the whole S/4 row; show only what a person cares about
+const BUSINESS_FIELDS = ['sold_to', 'ship_to_region', 'requested_delivery_date', 'equipment', 'fault_code',
+                         'product', 'plant', 'quantity', 'planned_labor_hours']
+function pickBusinessFields(detail) {
+  if (!detail || typeof detail !== 'object') return detail
+  return Object.fromEntries(Object.entries(detail).filter(([k]) => BUSINESS_FIELDS.includes(k)))
+}
+
 function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return null
   const entries = Object.entries(detail).filter(([, v]) => v !== undefined && v !== null)
@@ -57,6 +73,8 @@ function formatDetail(detail) {
   return entries
     .map(([k, v]) => {
       if (k === 'value') return `value ${formatMoney(v)}`
+      if (k === 'checks' && Array.isArray(v)) return `checks: ${v.filter((c) => c?.pass).length}/${v.length} passed`
+      if (Array.isArray(v) && v.some((x) => x && typeof x === 'object')) return `${k}: ${v.length} item(s)`
       if (Array.isArray(v)) return `${k}: ${v.join(', ')}`
       if (typeof v === 'object') return `${k}: ${JSON.stringify(v)}`
       return `${k}: ${v}`
@@ -74,6 +92,10 @@ function formatAuditHeadline(row) {
       return 'Created transaction proposal'
     case 'gate_evaluated':
       return 'Evaluated policy gate & tier'
+    case 'demo_reset':
+      return 'Demo reset: S/4 back to the seed; audit history kept'
+    case 'event_ignored':
+      return 'Dropped info-level fault at the edge'
     case 'approval_approve':
       return 'Recorded approval'
     case 'approval_reject':
@@ -89,12 +111,21 @@ function formatAuditHeadline(row) {
 
 function StepRow({ row, profilesMap }) {
   if (row.kind === 'agent_run') {
+    // Workers like the supply planner log model "none (deterministic)": show them as No LLM
+    const usesLlm = Boolean(row.model) && !String(row.model).startsWith('none')
     return (
-      <div className="step-row step-agent">
+      <div className={`step-row ${usesLlm ? 'step-agent' : 'step-deterministic'}`}>
         <div className="mono muted-xs nowrap">{formatTime(row.ts)}</div>
         <div>
           <div>
-            <span className="actor-badge actor-agent">LLM agent</span>
+            {usesLlm ? (
+              <span className="actor-badge actor-agent">LLM agent</span>
+            ) : (
+              <>
+                <span className="actor-badge actor-system">System</span>
+                <span className="no-llm-tag">No LLM</span>
+              </>
+            )}
           </div>
           <div style={{ fontWeight: 600, marginTop: '0.25rem' }}>{formatActorFriendly(row.agent)}</div>
           <div className="muted-xs mono">
@@ -145,7 +176,7 @@ function StepRow({ row, profilesMap }) {
         </div>
         {row.detail && (
           <div className="muted-xs mono" style={{ marginTop: '0.2rem' }}>
-            {formatDetail(row.detail)}
+            {formatDetail(row.action === 'create' ? pickBusinessFields(row.detail) : row.detail)}
           </div>
         )}
       </div>
@@ -209,7 +240,8 @@ export default function ControlTower() {
           .order('ts', { ascending: true }),
         ops()
           .from('agent_runs')
-          .select('id, created_at, run_id, agent, model, latency_ms, input_tokens, output_tokens, summary')
+          // The one-line summary lives inside output (SPEC.md section 8); alias it back to `summary`
+          .select('id, created_at, run_id, agent, model, latency_ms, input_tokens, output_tokens, summary:output->>summary')
           .eq('demo_session_id', demoSess.id)
           .order('created_at', { ascending: true }),
         ops().from('profiles').select('user_id, display_name'),
@@ -266,8 +298,9 @@ export default function ControlTower() {
   const groupedRuns = useMemo(() => {
     const map = new Map()
     for (const row of activityRows) {
-      if (!map.has(row.run_id)) map.set(row.run_id, [])
-      map.get(row.run_id).push(row)
+      const key = row.run_id ?? 'session'   // rows without a run (demo reset) group together
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(row)
     }
     const groups = [...map.entries()].map(([runId, rows]) => {
       const sortedRows = [...rows].sort((a, b) => String(a.ts).localeCompare(String(b.ts)))
