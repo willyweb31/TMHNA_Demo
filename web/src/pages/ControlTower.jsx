@@ -357,6 +357,11 @@ export default function ControlTower() {
   }
 
   async function handleResetDemo() {
+    // Judges may be exploring in free time: confirm so nobody resets mid-flow by accident
+    const ok = window.confirm(
+      'Reset the demo? Stock, plant capacity and finished trucks return to the starting data, and open proposals and chats are cleared. The audit history is kept.',
+    )
+    if (!ok) return
     setSimBusy(true)
     setSimNotice(null)
 
@@ -538,12 +543,14 @@ export default function ControlTower() {
             )}
           </div>
 
-          {devChrome && <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {/* Always visible: judges explore in free time and need a way back to the start */}
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             <div className="detail-section-head">
               <h2>Demo session</h2>
             </div>
             <p className="muted-sm">
-              Restore stock, plant capacity, and open proposals back to the seeded baseline.
+              Restore stock, plant capacity, and open proposals back to the seeded baseline. The audit
+              history survives every reset.
             </p>
             <button
               type="button"
@@ -553,7 +560,7 @@ export default function ControlTower() {
             >
               Reset demo
             </button>
-          </div>}
+          </div>
         </aside>
       </div>
     </section>
