@@ -19,33 +19,39 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 - [x] Download WF4 from n8n (12/7) and patch it (v2). Still to download: WF7, WF9 (and the other live ones) as backups
 - [x] WF4 v2 patch (12/7): `place_fleet_order` tool → WF4b, `proposal_id` in the reply, prompt rule 5, human-readable dates; re-imported and published
 - [x] Beats 1 → 4 live (12/7): clarifying question (asked for region) → 3 options → confirm → dual $640,000, 7/7 checks → Morgan Diaz (1 of 2) → Jordan Lee (2 of 2) → SO 2000001 posted (3 items, Feb 18) → 12 finished trucks + MUS1 weeks 2/1 and 2/8 booked → re-ask gives March 10. Refusals happen before anything is written, so they're confirmed on screen only
-- [ ] WF4 Build response: when a proposal was created this turn, don't also return options (the agent re-checked delivery before ordering, so the option cards came back a second time)
-- [ ] WF4 prompt: don't print proposal ids or internal codes in replies; keep the confirm reply to two sentences
+- [x] (12/7: re-import + publish WF4) WF4 Build response: when a proposal was created this turn, don't also return options (the agent re-checked delivery before ordering, so the option cards came back a second time)
+- [x] (12/7: re-import + publish WF4) WF4 prompt: don't print proposal ids or internal codes in replies; keep the confirm reply to two sentences
 - [x] Test the machine path (12/7): Raymond E-221 and Toyota P0A3F accepted → one event shape → routed; E-118 ignored at the edge; raw payloads kept; CORS OK. Still to click it once from the app's simulator
 - [x] Test Reset via WF10 (12/7): 401 without sign-in; signed in → session 3, events cleared, 14 audit rows kept. Still to click it once from the Control Tower
 - [x] Unpin WF9's test data
 - [ ] Commit everything from 12/7 (see "Done 12/7"), then push
 
+## Tomorrow (12/8, after the site visit): do first
+- [x] WF4 + WF4b imported and published (12/7). Live test passed: clarifying question → 3 options → confirm → dual $640,000 proposal; confirming again (same chat and a fresh chat) refused, still 1 proposal (WF4b guard works)
+- [ ] **Re-import WF4** (prompt rule added 12/7 night: after an "already submitted" refusal, answer in one sentence and call no other tool). Found in the live test: after the refusal the agent re-checked delivery, the option cards came back and it added a made-up "I need to correct my first reply" line. Re-check tools still point at WF7 and WF4b after import
+- [ ] **Clear the test proposal** (11adc7b8, $640,000, awaiting approval, WF9 waiting on it): approve as Morgan Diaz then Jordan Lee to test beat 4 live, or click Reset in the Control Tower. Until then the dealer's same order is refused as a duplicate
+- [ ] Vercel setup (steps under "Hosting" below)
+- [ ] Fault agents import: WF11 (after `python3 seed/sops/build_ingest_workflow.py` with the reviewed SOPs) → WF5 → WF6 → WF3 → WF2. Needs OpenAI + Supabase service-key credentials. Steps: `n8n/README.md` section 2d
+
 ## Next (12/9, after the site visit): the fault agents
 - [ ] OpenAI API key in n8n + team sign-off on the embedding model (text-embedding-3-small proposed)
-- [ ] SOP ingestion into `public.sop_documents` (after Codex pass + teammate review of the SOPs)
-- [ ] WF6 Parts worker (Haiku: stock + FITS, read only)
-- [ ] WF5 Service worker (Haiku: SOP search, cites the SOP)
-- [ ] WF3 Fault orchestrator (Sonnet: KG lookup, calls WF5 + WF6, one `service_order_bundle` proposal, starts WF9)
-- [ ] Enable the WF3 node in WF2 and pick WF3
+- [ ] SOP ingestion into `public.sop_documents`: WF11 drafted 12/7 (`n8n/WF11_sop_ingest.json`). After the team's SOP review tonight: `python3 seed/sops/build_ingest_workflow.py`, import, add Supabase (service key) + OpenAI credentials, run once
+- [ ] WF6 Parts worker (Haiku: stock + FITS, read only): drafted 12/7, import + test
+- [ ] WF5 Service worker (Haiku: SOP search, cites the SOP): drafted 12/7, import + test
+- [ ] WF3 Fault orchestrator (Sonnet: KG lookup, calls WF5 + WF6, one `service_order_bundle` proposal, starts WF9): drafted 12/7, import + test. Tiers checked on the local gate: E-221 auto $735, P0A3F single $5,550, E-305 single
+- [ ] Enable the WF3 node in WF2 and pick WF3: enabled in the JSON 12/7; re-import WF2 and pick WF3
 - [ ] Test beats 2 and 3 live
 
 ## Housekeeping and security
-- [ ] Rotate the Anthropic API key that was in `Test_Script .textClipping` (delete the old key in the Anthropic console; new key only in n8n)
-- [ ] Change the `agent_runtime` password (pasted into a chat on 12/7): Claude Code generates it + the SQL, then update the n8n credential
+- [x] Anthropic key and `agent_runtime` password: Will decided 12/7 not to rotate (keys stay as they are)
 - [ ] n8n: delete the 12/6 smoke-test workflow and the old "Postgres account 1" credential if it logs in as `postgres`
 - [ ] Ask the server admin to set `WEBHOOK_URL` (WF9 already rewrites resume URLs to the public address, so this is a nice-to-have)
 - [ ] Teammate access check: each teammate can log in to the Kelley n8n and see our workflows and credentials
 - [ ] Optional: pgvector for local tests (Postgres 18 via Homebrew), then re-run `tests/run_tests.sh` on the unmodified schema
-- [ ] Optional prompt tweak in WF4: write dates as "March 1, 2027", not 2027-03-01
+- [x] (already in WF4 prompt rule 6) Optional prompt tweak in WF4: write dates as "March 1, 2027", not 2027-03-01
 
 ## Decisions needed (team)
-- [ ] Sign off on beat 2: routine faults auto-execute, expensive ones wait (replaces v1 "fault always waits")
+- [x] Beat 2: routine faults auto-execute, expensive ones wait. Will decided 12/7 to build it this way; tell the team (switching to "always wait" is a gate threshold change)
 - [ ] Confirm assumptions A1 to A3 (SPEC.md section 14) at the 12/8 site visit, especially that both Raymond plants build the 7500
 - [ ] Models: proposed Sonnet 5.5 orchestrators, Haiku 5.5 workers, OpenAI text-embedding-3-small (pending team sign-off)
 - [ ] Approvals as its own route (built that way) vs. inside Control Tower (SPEC.md section 10). Update SPEC.md once agreed
@@ -70,19 +76,19 @@ The code doesn't change; these connections do:
 
 ## Front end (remaining)
 Assistant: no duplicate entries (found 12/7):
-- [ ] **Retry** re-adds the user's message: resend the failed message without adding a second bubble
-- [ ] **Confirm option N** stays clickable after an order is submitted, so a second click would create a **second $640,000 proposal**. Disable the option cards once a proposal exists (show "Submitted" on the chosen card), and add a server-side guard in WF4b: refuse if this user already has an open `create_sales_order` proposal with the same lines in the current demo session
-- [ ] Suggested-prompt chips and Send: ignore clicks while a reply is pending (no double sends) and hide the chips once the conversation has started
-- [ ] **New chat** only exists in mock mode: add it in live mode. It clears the thread and the order panel and starts a new `session_id` (fresh chat memory), so old conversations don't mix into a new one
-- [ ] Approvals: after approving a service order the message says "Recorded (executed)"; show the MO number like sales orders do
+- [x] (12/7, test live) **Retry** re-adds the user's message: resend the failed message without adding a second bubble
+- [x] (12/7: UI done; re-import + publish WF4b for the server guard, then test live) **Confirm option N** stays clickable after an order is submitted, so a second click would create a **second $640,000 proposal**. Disable the option cards once a proposal exists (show "Submitted" on the chosen card), and add a server-side guard in WF4b: refuse if this user already has an open `create_sales_order` proposal with the same lines in the current demo session
+- [x] (12/7, test live) Suggested-prompt chips and Send: ignore clicks while a reply is pending (no double sends) and hide the chips once the conversation has started
+- [x] (12/7, test live) **New chat** only exists in mock mode: add it in live mode. It clears the thread and the order panel and starts a new `session_id` (fresh chat memory), so old conversations don't mix into a new one
+- [x] (12/7, test once beat 3 runs) Approvals: after approving a service order the message says "Recorded (executed)"; show the MO number like sales orders do
 - [x] Live browser check (12/7, read-only, 4 personas): login, headers, Assistant and Approvals PASS; refusal messages confirmed on screen by Will
 - [x] Control Tower feed was empty in real mode (asked for a `summary` column that doesn't exist; it's `output->>summary`). Fixed 12/7 and verified against Supabase (9 feed rows)
 - [x] Control Tower re-checked in the browser (12/7): page crashed on audit rows without a run_id (demo reset) → fixed; deterministic workers (supply planner, order placement) now tagged System · No LLM; gate shows "checks: 7/7 passed"; posting rows show business fields only; card titles from what happened (Delivery options / Dealer question / Sales order) with "Answered" instead of "In progress"; mock data updated (supply planner = no LLM)
 - [x] Simulator button from the app (12/7): Raymond E-221 → edge normalizer → event router, both No LLM, one card per click
 - [ ] From the app: send RYM-5530 / E-118 (should be ignored) and click Reset once
 - [ ] Optional: group a whole conversation into one feed card (today each chat message is its own run)
-- [ ] Suggested-prompt chips: drop "Yes, the 7500." as a starter (it only makes sense mid-conversation)
-- [ ] Add a favicon (404 in the console; cosmetic)
+- [x] Suggested-prompt chips: drop "Yes, the 7500." as a starter (it only makes sense mid-conversation)
+- [x] Add a favicon (404 in the console; cosmetic)
 - [ ] Control Tower (stretch): weekly capacity chart that changes when the order posts (needs a read path; `s4` isn't exposed)
 - [ ] Confirm brand red #EB0A1E; wordmark only, no Toyota/Raymond logos
 

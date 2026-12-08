@@ -1,0 +1,326 @@
+{
+  "name": "TMHNA WF5 Service worker",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "run_id"
+            },
+            {
+              "name": "equipment"
+            },
+            {
+              "name": "model"
+            },
+            {
+              "name": "fault_code"
+            },
+            {
+              "name": "fault_label"
+            },
+            {
+              "name": "component_label"
+            }
+          ]
+        }
+      },
+      "id": "394d3046-b4cc-4336-b501-7f1978502ce5",
+      "name": "When called by WF3",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "tableName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "sop_documents",
+          "cachedResultName": "sop_documents"
+        },
+        "prompt": "={{ $json.fault_code }} {{ $json.fault_label }} on a {{ $json.model }} truck. Suspected component: {{ $json.component_label }}",
+        "topK": 3,
+        "options": {
+          "queryName": "match_sop_documents"
+        }
+      },
+      "id": "aaf93cfe-3df3-4543-afa6-1edca4faf9cd",
+      "name": "Search SOPs (public.sop_documents)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "",
+          "name": "TMHNA Supabase (service key)"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "id": "c02f0c34-6340-47a3-83f5-1a60f367b227",
+      "name": "OpenAI embeddings (text-embedding-3-small)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        260,
+        220
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Top SOP passages from the vector search. The search can return a near-miss SOP (for example\n// a Toyota hydraulic SOP for a Raymond hydraulic fault); the next steps must catch that.\nconst req = $('When called by WF3').first().json;\nconst chunks = $input.all()\n  // n8n versions differ: {document: {pageContent, metadata}, score} or {pageContent, metadata}\n  .map(i => i.json.document ? { ...i.json.document, score: i.json.score } : i.json)\n  .filter(j => j.pageContent)\n  .map(j => ({ document: j, score: j.score }))\n  .map(j => ({\n    sop_id: j.document.metadata?.sop_id ?? 'unknown',\n    title: j.document.metadata?.title ?? '',\n    fault_codes: String(j.document.metadata?.fault_codes ?? ''),\n    models: String(j.document.metadata?.models ?? ''),\n    score: typeof j.score === 'number' ? Math.round(j.score * 1000) / 1000 : null,\n    text: j.document.pageContent,\n  }));\nconst context = chunks.map(c =>\n  `=== ${c.sop_id}: ${c.title} (fault codes: ${c.fault_codes}; models: ${c.models}) ===\\n${c.text}`\n).join('\\n\\n');\nreturn [{ json: { req, chunks, context: context || '(no SOP passages found)' } }];"
+      },
+      "id": "205aa074-8578-47e5-b826-9137dd132b60",
+      "name": "Collect SOP passages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the Service worker for a forklift service team. Diagnose a truck fault using ONLY the SOP passages below.\n\nFault: {{ $json.req.fault_code }} ({{ $json.req.fault_label }})\nTruck: {{ $json.req.equipment }}, model {{ $json.req.model }}\nComponent the knowledge graph links to this fault: {{ $json.req.component_label }}\n\nSOP passages from the search:\n{{ $json.context }}\n\nRules:\n1. Use an SOP only if it explicitly lists this fault code AND this truck model. Otherwise answer status \"unknown\". A similar-sounding SOP for another brand or model does not count.\n2. Never invent a part number, labor time or priority. Copy them from the SOP text.\n3. \"quote\" must be copied word for word from the SOP text (one sentence, at most 200 characters) and must support the diagnosis.\n4. When unsure, answer \"unknown\". A human will review it; that is the safe outcome.\n\nReply with ONE JSON object and nothing else:\n{\"status\": \"ok\" | \"unknown\", \"sop_id\": \"SOP-...\", \"likely_component\": \"...\", \"recommended_part\": \"part number from the SOP or null\", \"labor_hours\": number or null, \"priority\": number or null, \"quote\": \"...\", \"reason\": \"one sentence\"}"
+      },
+      "id": "87844851-3749-48e4-afd1-0efa023d0806",
+      "name": "Diagnose from SOP text (Haiku)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-haiku-5-5"
+        },
+        "options": {
+          "maxTokensToSample": 800,
+          "temperature": 0
+        }
+      },
+      "id": "0f7ffd1b-a84e-4ace-972b-bbe1dabd65de",
+      "name": "Claude Haiku 5.5",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        780,
+        220
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "a7K9xTqfEb2dAk3U",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseModelJson(text) {\n  const s = String(text ?? '');\n  const a = s.indexOf('{'), b = s.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }\n}\n\n// Deterministic checks on the model's answer. The model can only lower confidence here, never\n// raise it: anything that doesn't match the retrieved SOP text becomes \"unknown\", and the gate\n// then sends the proposal to a human (workers_ok and sop_evidence checks).\nconst { req, chunks } = $('Collect SOP passages').first().json;\nconst raw = $input.first().json;\nconst ans = parseModelJson(raw.text);\nconst norm = s => String(s ?? '').replace(/[*_`]/g, '').replace(/\\s+/g, ' ').trim().toLowerCase();\n\nlet status = 'unknown';\nlet why = '';\nlet sop = null;\nif (raw.error || !ans) {\n  status = 'error';\n  why = raw.error ? `model call failed: ${raw.error.message ?? raw.error}` : 'model reply was not valid JSON';\n} else if (ans.status !== 'ok') {\n  why = ans.reason || 'model said unknown';\n} else {\n  sop = chunks.find(c => c.sop_id === ans.sop_id);\n  const codes = sop ? sop.fault_codes.split(/[\\s,;\\[\\]\"]+/).filter(Boolean) : [];\n  const models = sop ? sop.models.split(/[\\s,;\\[\\]\"]+/).filter(Boolean) : [];\n  if (!sop) why = `cited ${ans.sop_id}, which the search did not return`;\n  else if (!codes.includes(req.fault_code)) why = `${sop.sop_id} does not cover fault ${req.fault_code}`;\n  else if (models.length && !models.includes(req.model)) why = `${sop.sop_id} does not cover model ${req.model}`;\n  else if (!ans.quote || !norm(sop.text).includes(norm(ans.quote))) why = 'quote is not in the SOP text';\n  else { status = 'ok'; why = ans.reason || ''; }\n}\n\n// A part number only counts if the SOP text actually contains it.\nconst part = status === 'ok' && ans.recommended_part && sop.text.includes(ans.recommended_part)\n  ? ans.recommended_part : null;\n\nconst out = {\n  agent: 'service',\n  status,\n  proposed_action: { type: 'none', fields: status === 'ok' ? {\n    sop_id: sop.sop_id,\n    likely_component: ans.likely_component ?? null,\n    recommended_part: part,\n    labor_hours_sop: typeof ans.labor_hours === 'number' ? ans.labor_hours : null,\n    priority_sop: typeof ans.priority === 'number' ? ans.priority : null,\n  } : {} },\n  evidence: status === 'ok'\n    ? [{ source: 'sop', ref: sop.sop_id, excerpt: String(ans.quote).slice(0, 240) }]\n    : [],\n  cost_estimate_usd: 0,\n  summary: status === 'ok'\n    ? `${sop.sop_id} covers ${req.fault_code} on ${req.model}: ${ans.likely_component}${part ? `, part ${part}` : ''}`\n    : `No SOP-backed diagnosis for ${req.fault_code} on ${req.model} (${why}); a human should review`,\n  reason: why,\n  searched: chunks.map(c => ({ sop_id: c.sop_id, score: c.score })),\n};\nreturn [{ json: out }];"
+      },
+      "id": "92ddaa67-5b05-4665-bc04-550354ea6241",
+      "name": "Check answer against the SOP text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Feed row for the Control Tower: what the Service worker found and which SOPs it searched.\nconst r = $input.first().json;\nconst req = $('When called by WF3').first().json;\nreturn [{ json: {\n  run_id: req.run_id || '00000000-0000-4000-8000-000000000000',\n  agent: 'service_worker',\n  model: 'claude-haiku-5-5',\n  input: JSON.stringify(req),\n  output: JSON.stringify(r),\n}}];"
+      },
+      "id": "6aafb318-cbca-4e7f-adc5-4e5cd901884d",
+      "name": "Shape log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "agent_runs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e8d6200e-0efb-4cc0-beda-5ae1c8b57f29",
+      "name": "Log to ops.agent_runs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1560,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The last node's output is what WF3 receives.\nreturn $('Check answer against the SOP text').all();"
+      },
+      "id": "9b8d554b-86f9-4229-8099-61336727bdf0",
+      "name": "Return result to WF3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by WF3": {
+      "main": [
+        [
+          {
+            "node": "Search SOPs (public.sop_documents)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search SOPs (public.sop_documents)": {
+      "main": [
+        [
+          {
+            "node": "Collect SOP passages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect SOP passages": {
+      "main": [
+        [
+          {
+            "node": "Diagnose from SOP text (Haiku)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Diagnose from SOP text (Haiku)": {
+      "main": [
+        [
+          {
+            "node": "Check answer against the SOP text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check answer against the SOP text": {
+      "main": [
+        [
+          {
+            "node": "Shape log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape log row": {
+      "main": [
+        [
+          {
+            "node": "Log to ops.agent_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to ops.agent_runs": {
+      "main": [
+        [
+          {
+            "node": "Return result to WF3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI embeddings (text-embedding-3-small)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Search SOPs (public.sop_documents)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Haiku 5.5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Diagnose from SOP text (Haiku)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -168,14 +168,13 @@
         }
       },
       "id": "2da9811b-ccb4-463e-8176-1d15a4603759",
-      "name": "Start WF3 fault orchestrator (enable when WF3 exists)",
+      "name": "Start WF3 fault orchestrator",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
         1320,
         -100
-      ],
-      "disabled": true
+      ]
     },
     {
       "parameters": {
@@ -306,7 +305,7 @@
       "main": [
         [
           {
-            "node": "Start WF3 fault orchestrator (enable when WF3 exists)",
+            "node": "Start WF3 fault orchestrator",
             "type": "main",
             "index": 0
           }

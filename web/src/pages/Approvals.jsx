@@ -694,6 +694,12 @@ export default function Approvals() {
           const body = await res.json().catch(() => ({}))
           if (body.s4_document?.sales_order) {
             resumeMessage = `Approved and posted: Sales Order #${body.s4_document.sales_order}`
+          } else if (body.s4_document?.maintenance_order) {
+            const reservations = body.s4_document.reservations ?? []
+            resumeMessage = `Approved and posted: Maintenance Order #${body.s4_document.maintenance_order}` +
+              (reservations.length ? ` (parts reservation #${reservations.join(', #')})` : '')
+          } else if (body.status === 'rejected') {
+            resumeMessage = 'Rejected. Nothing was posted.'
           } else if (body.status) {
             resumeMessage = `Recorded (${body.status}).`
           }

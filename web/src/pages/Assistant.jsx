@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import {
@@ -14,7 +14,6 @@ import { FLEET_PROPOSAL_ID, FLEET_SESSION_ID, MOCK_MODE } from '../mocks'
 
 const SUGGESTED_PROMPTS = [
   'I need 20 electric reach trucks for a warehouse customer in Ohio by March 1.',
-  'Yes, the 7500.',
   'What does fault E-221 on RYM-7741 usually mean?',
 ]
 
@@ -116,7 +115,7 @@ function LiveOrderInFocus({ options, proposal, proposalLoading, proposalError, c
   )
 }
 
-function OptionCard({ option, confirmedOptionNo, onConfirm, disabled }) {
+function OptionCard({ option, confirmedOptionNo, onConfirm, disabled, locked }) {
   const { stockQty, prodQty, plants } = summarizeSplit(option.lines)
   // promise_options numbers the options in delivery order, earliest first.
   const isRecommended = option.option_no === 1
@@ -184,10 +183,12 @@ function OptionCard({ option, confirmedOptionNo, onConfirm, disabled }) {
       <button
         type="button"
         className="btn btn-block btn-secondary"
-        disabled={disabled}
+        disabled={disabled || locked}
         onClick={() => onConfirm(option.option_no)}
       >
-        {isConfirmed ? `Confirmed (Option ${option.option_no})` : `Confirm Option ${option.option_no}`}
+        {isConfirmed
+          ? `Submitted (Option ${option.option_no})`
+          : locked ? 'Not selected' : `Confirm Option ${option.option_no}`}
       </button>
     </div>
   )
@@ -200,7 +201,9 @@ export default function Assistant() {
   const mockSnap = useMockDemo()
 
   const [realMessages, setRealMessages] = useState([])
-  const [sessionId] = useState(() => (MOCK_MODE ? FLEET_SESSION_ID : `chat-${Date.now()}`))
+  const [sessionId, setSessionId] = useState(() => (MOCK_MODE ? FLEET_SESSION_ID : `chat-${Date.now()}`))
+  // Blocks a second send in the same tick (double click), before `working` re-renders.
+  const sendingRef = useRef(false)
   const [input, setInput] = useState('')
   const [working, setWorking] = useState(false)
   const [errorMsg, setErrorMsg] = useState(null)
@@ -209,7 +212,10 @@ export default function Assistant() {
   const [proposalResult, setProposalResult] = useState(null)
 
   const messages = MOCK_MODE ? mockSnap.chatMessages : realMessages
-  const latestOptionsIndex = messages.findLastIndex((message) => message.response?.options?.length)
+  // A reply that created a proposal may also carry options (the agent re-checked delivery
+  // before ordering). Those are not new choices, so they are hidden and ignored here.
+  const showsOptions = (message) => message.response?.options?.length > 0 && !message.response?.proposal_id
+  const latestOptionsIndex = messages.findLastIndex(showsOptions)
   const latestOptions = messages[latestOptionsIndex]?.response.options ?? []
   const latestProposalIndex = realMessages.findLastIndex((message) => message.response?.proposal_id)
   const proposalId = realMessages[latestProposalIndex]?.response.proposal_id
@@ -218,6 +224,9 @@ export default function Assistant() {
     latestProposalIndex >= latestOptionsIndex
       ? latestOptions.find((option) => matchesProposalLines(option, liveProposal?.payload?.lines))?.option_no
       : null
+  const optionsLocked = MOCK_MODE
+    ? mockSnap.confirmedOptionNo != null
+    : latestProposalIndex > latestOptionsIndex
 
   useEffect(() => {
     if (MOCK_MODE || !proposalId) return
@@ -257,9 +266,10 @@ export default function Assistant() {
 
   const fleetApprovals = MOCK_MODE ? mockSnap.approvalsByProposal[FLEET_PROPOSAL_ID] ?? [] : []
 
-  async function sendMessage(textToSend) {
+  async function sendMessage(textToSend, { retry = false } = {}) {
     const text = textToSend.trim()
-    if (!text || working) return
+    if (!text || working || sendingRef.current) return
+    sendingRef.current = true
 
     setErrorMsg(null)
     setLastFailedText(null)
@@ -271,12 +281,13 @@ export default function Assistant() {
       setTimeout(() => {
         sendMockChatMessage(text, profile)
         setWorking(false)
+        sendingRef.current = false
       }, 250)
       return
     }
 
-    const userEntry = { role: 'user', text }
-    setRealMessages((prev) => [...prev, userEntry])
+    // Retry resends the failed message; its bubble is already in the thread.
+    if (!retry) setRealMessages((prev) => [...prev, { role: 'user', text }])
     setWorking(true)
 
     try {
@@ -302,7 +313,23 @@ export default function Assistant() {
       setLastFailedText(text)
     } finally {
       setWorking(false)
+      sendingRef.current = false
     }
+  }
+
+  function startNewChat() {
+    if (MOCK_MODE) {
+      resetMockChat()
+    } else {
+      // New session_id = fresh chat memory in n8n, so old turns don't leak into this order.
+      setRealMessages([])
+      setProposalResult(null)
+      setSessionId(`chat-${Date.now()}`)
+    }
+    setInput('')
+    setPreviewState('normal')
+    setErrorMsg(null)
+    setLastFailedText(null)
   }
 
   function handleSubmit(e) {
@@ -320,20 +347,16 @@ export default function Assistant() {
           </p>
         </div>
 
-        {MOCK_MODE && (
-          <div className="page-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                resetMockChat()
-                setPreviewState('normal')
-                setErrorMsg(null)
-              }}
-            >
-              New chat
-            </button>
-            {devChrome && (
+        <div className="page-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={startNewChat}
+            disabled={working || messages.length === 0}
+          >
+            New chat
+          </button>
+          {MOCK_MODE && devChrome && (
               <button
                 type="button"
                 className="btn btn-ghost-dark"
@@ -343,11 +366,10 @@ export default function Assistant() {
                   setErrorMsg(null)
                 }}
               >
-                Load Beat 1 Thread
-              </button>
-            )}
-          </div>
-        )}
+              Load Beat 1 Thread
+            </button>
+          )}
+        </div>
       </div>
 
       {MOCK_MODE && devChrome && (
@@ -385,20 +407,22 @@ export default function Assistant() {
             <span className="status-pill status-executed">Verified sources</span>
           </div>
 
-          <div className="suggested-bar">
-            <span className="demo-state-label">Try asking</span>
-            {SUGGESTED_PROMPTS.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                className="suggested-chip"
-                onClick={() => sendMessage(prompt)}
-                disabled={working}
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
+          {messages.length === 0 && (
+            <div className="suggested-bar">
+              <span className="demo-state-label">Try asking</span>
+              {SUGGESTED_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className="suggested-chip"
+                  onClick={() => sendMessage(prompt)}
+                  disabled={working}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="chat-thread">
             {messages.length === 0 && (
@@ -445,7 +469,7 @@ export default function Assistant() {
                     </div>
                   )}
 
-                  {(resp.options ?? []).length > 0 && (
+                  {showsOptions(m) && (
                     <div className="options-grid">
                       {resp.options.map((opt) => (
                         <OptionCard
@@ -453,6 +477,9 @@ export default function Assistant() {
                           option={opt}
                           confirmedOptionNo={idx === latestOptionsIndex ? confirmedOptionNo : null}
                           disabled={working}
+                          // One order per set of options: once a proposal exists (or newer
+                          // options replaced these), the cards can't submit another one.
+                          locked={idx !== latestOptionsIndex || optionsLocked}
                           onConfirm={(n) => sendMessage(`confirm option ${n}`)}
                         />
                       ))}
@@ -497,7 +524,8 @@ export default function Assistant() {
                   <button
                     type="button"
                     className="btn btn-sm btn-secondary"
-                    onClick={() => sendMessage(lastFailedText ?? 'confirm option 1')}
+                    disabled={working}
+                    onClick={() => sendMessage(lastFailedText ?? 'confirm option 1', { retry: !!lastFailedText })}
                   >
                     Retry
                   </button>

@@ -1,0 +1,282 @@
+{
+  "name": "TMHNA WF6 Parts worker",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "run_id"
+            },
+            {
+              "name": "equipment"
+            },
+            {
+              "name": "fault_code"
+            },
+            {
+              "name": "recommended_part"
+            }
+          ]
+        }
+      },
+      "id": "a6db7a0b-79ad-486d-94a4-9e99f5f1fde8",
+      "name": "When called by WF3",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Read only. Candidate parts = what the KG says replaces the faulty component, plus the\n-- Service worker's SOP part, with fit, price, free stock per plant and distance to the truck.\nwith eq as (\n  select equipment, model from s4.equipment where equipment = $1\n), comp as (\n  select dst as comp_id from kg.edges where src = 'fault:' || $2 and rel = 'INDICATES'\n), mats as (\n  select replace(r.dst, 'mat:', '') as product,\n         coalesce((r.props->>'preferred')::boolean, false) as preferred,\n         r.props->>'note' as note\n    from kg.edges r join comp c on r.src = c.comp_id\n   where r.rel = 'REPLACED_BY'\n  union\n  select $3, false, 'named in the SOP'\n   where $3 <> 'none'\n)\nselect distinct on (m.product, s.plant)\n       m.product, m.preferred, m.note, mt.description, mt.standard_price::float8 as standard_price,\n       (select model from eq) as truck_model,\n       exists (select 1 from kg.edges f, eq\n                where f.src = 'mat:' || m.product and f.rel = 'FITS' and f.dst = 'model:' || eq.model) as fits_model,\n       s.plant, s.storage_location,\n       coalesce(s.unrestricted_qty - s.reserved_qty, 0)::int as available,\n       (n.props->>'rank')::int as dc_rank, (n.props->>'miles')::int as miles\n  from mats m\n  join s4.material mt on mt.product = m.product\n  left join s4.stock s on s.product = m.product\n  left join kg.edges n on n.src = 'eq:' || $1 and n.rel = 'NEAREST_DC' and n.dst = 'plant:' || s.plant\n order by m.product, s.plant, m.preferred desc;",
+        "options": {
+          "queryReplacement": "={{ $json.equipment }},{{ $json.fault_code }},{{ $json.recommended_part || 'none' }}"
+        }
+      },
+      "id": "57e42bd2-5069-4ae1-9c11-f2b86e229e75",
+      "name": "Find candidate parts (S/4 stock + KG)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// One list of candidate rows for the model, nearest stocked plant first.\nconst req = $('When called by WF3').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r.product);\nrows.sort((a, b) => (b.preferred - a.preferred) || ((a.dc_rank ?? 99) - (b.dc_rank ?? 99)));\nreturn [{ json: { req, candidates: rows } }];"
+      },
+      "id": "e78cc1e6-85f5-4de7-9d35-a2b2e65f466e",
+      "name": "Collect candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the Parts worker for a forklift service team. Pick the part and stocking plant for one repair, using ONLY the candidate rows below (from S/4 stock and the knowledge graph). You never reserve anything; you only propose.\n\nTruck: {{ $json.req.equipment }}, fault {{ $json.req.fault_code }}\nPart named in the SOP (may be empty): {{ $json.req.recommended_part }}\n\nCandidate rows (JSON):\n{{ JSON.stringify($json.candidates, null, 1) }}\n\nRules:\n1. Only pick a row where fits_model is true and available is at least the quantity.\n2. Prefer the part named in the SOP, then preferred parts. Among plants, prefer dc_rank 1 (nearest), then the next rank.\n3. Quantity is 1 unless the SOP part line says otherwise.\n4. If no row qualifies, answer status \"unknown\". Never invent a part, plant or stock level.\n\nReply with ONE JSON object and nothing else:\n{\"status\": \"ok\" | \"unknown\", \"product\": \"...\", \"plant\": \"...\", \"storage_location\": \"...\", \"quantity\": 1, \"reason\": \"one sentence naming what you checked\"}"
+      },
+      "id": "b3303914-4c41-4d76-9e8e-0585e3ab5c63",
+      "name": "Pick part and plant (Haiku)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "claude-haiku-5-5"
+        },
+        "options": {
+          "maxTokensToSample": 400,
+          "temperature": 0
+        }
+      },
+      "id": "46bffd2b-b79f-4839-8233-79f3932840e2",
+      "name": "Claude Haiku 5.5",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        780,
+        220
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": "a7K9xTqfEb2dAk3U",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function parseModelJson(text) {\n  const s = String(text ?? '');\n  const a = s.indexOf('{'), b = s.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }\n}\n\n// The pick must match a real candidate row that fits the truck and has the stock. Anything else\n// becomes \"unknown\", which the gate treats as \"a human must look\" (workers_ok check).\nconst { req, candidates } = $('Collect candidates').first().json;\nconst raw = $input.first().json;\nconst ans = parseModelJson(raw.text);\nlet status = 'unknown', why = '', row = null, qty = 0;\nif (raw.error || !ans) {\n  status = 'error';\n  why = raw.error ? `model call failed: ${raw.error.message ?? raw.error}` : 'model reply was not valid JSON';\n} else if (ans.status !== 'ok') {\n  why = ans.reason || 'model said unknown';\n} else {\n  qty = Number.isInteger(ans.quantity) && ans.quantity > 0 ? ans.quantity : 0;\n  row = candidates.find(c => c.product === ans.product && c.plant === ans.plant);\n  if (!row) why = `${ans.product} at ${ans.plant} is not a candidate row`;\n  else if (!row.fits_model) why = `${row.product} does not fit ${row.truck_model}`;\n  else if (!qty) why = 'quantity missing or not a positive whole number';\n  else if (row.available < qty) why = `only ${row.available} free at ${row.plant}`;\n  else { status = 'ok'; why = ans.reason || ''; }\n}\nconst ok = status === 'ok';\nreturn [{ json: {\n  agent: 'parts',\n  status,\n  proposed_action: { type: 'none', fields: ok ? {\n    product: row.product, plant: row.plant, storage_location: row.storage_location || 'DC01', quantity: qty,\n  } : {} },\n  evidence: ok ? [\n    { source: 's4_stock', ref: `s4.stock ${row.product} @ ${row.plant}/${row.storage_location || 'DC01'}`,\n      excerpt: `${row.available} free; ${row.dc_rank ? `nearest DC rank ${row.dc_rank} (${row.miles} mi)` : 'not a ranked DC for this truck'}` },\n    { source: 'kg', ref: `FITS mat:${row.product} -> model:${row.truck_model}`, excerpt: row.description },\n  ] : [],\n  cost_estimate_usd: ok ? Math.round(row.standard_price * qty * 100) / 100 : 0,\n  summary: ok\n    ? `${qty} x ${row.product} from ${row.plant} (${row.available} free, fits ${row.truck_model})`\n    : `No part proposed for ${req.fault_code} on ${req.equipment} (${why})`,\n  reason: why,\n  candidates_checked: candidates.length,\n}}];"
+      },
+      "id": "a240e45f-8396-4741-baec-b042635d2cbf",
+      "name": "Check pick against S/4 data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Feed row for the Control Tower.\nconst r = $input.first().json;\nconst req = $('When called by WF3').first().json;\nreturn [{ json: {\n  run_id: req.run_id || '00000000-0000-4000-8000-000000000000',\n  agent: 'parts_worker',\n  model: 'claude-haiku-5-5',\n  input: JSON.stringify(req),\n  output: JSON.stringify(r),\n}}];"
+      },
+      "id": "8b34d286-623b-4104-95ad-a08f0d0fd0a4",
+      "name": "Shape log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "agent_runs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "9050f894-8ad7-4214-b3d3-2248354e8364",
+      "name": "Log to ops.agent_runs",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1560,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The last node's output is what WF3 receives.\nreturn $('Check pick against S/4 data').all();"
+      },
+      "id": "80ef619a-5f30-488b-8cf5-54659462b075",
+      "name": "Return result to WF3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by WF3": {
+      "main": [
+        [
+          {
+            "node": "Find candidate parts (S/4 stock + KG)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find candidate parts (S/4 stock + KG)": {
+      "main": [
+        [
+          {
+            "node": "Collect candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect candidates": {
+      "main": [
+        [
+          {
+            "node": "Pick part and plant (Haiku)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick part and plant (Haiku)": {
+      "main": [
+        [
+          {
+            "node": "Check pick against S/4 data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check pick against S/4 data": {
+      "main": [
+        [
+          {
+            "node": "Shape log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape log row": {
+      "main": [
+        [
+          {
+            "node": "Log to ops.agent_runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to ops.agent_runs": {
+      "main": [
+        [
+          {
+            "node": "Return result to WF3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Haiku 5.5": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Pick part and plant (Haiku)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
