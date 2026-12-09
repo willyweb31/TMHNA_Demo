@@ -7,7 +7,7 @@
         "path": "tmhna/chat",
         "responseMode": "responseNode",
         "options": {
-          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+          "allowedOrigins": "https://tmhna-demo-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
         }
       },
       "id": "d82c7e33-383f-4b19-8bbe-c85b4d33bc36",
@@ -947,7 +947,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "579f5f6b-4c22-4dcb-b6c5-c81b9c8eae82",
+  "versionId": "6bc3c7fa-4e20-4977-b30b-7a510d48d04b",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"

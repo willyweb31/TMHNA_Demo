@@ -7,7 +7,7 @@
         "path": "tmhna/reset",
         "responseMode": "responseNode",
         "options": {
-          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+          "allowedOrigins": "https://tmhna-demo-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
         }
       },
       "id": "975b18ca-e23e-4ba0-9a71-352542c4811a",
@@ -158,7 +158,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "edda2fba-4071-4e52-a61e-eed27a4763ef",
+  "versionId": "0b640638-4b81-493e-aa6b-0037de5e37c7",
   "meta": {
     "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
   },

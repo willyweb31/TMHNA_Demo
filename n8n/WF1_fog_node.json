@@ -7,7 +7,7 @@
         "path": "tmhna/telemetry/iwarehouse",
         "responseMode": "responseNode",
         "options": {
-          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+          "allowedOrigins": "https://tmhna-demo-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
         }
       },
       "id": "3c0b3b19-3330-4865-9fa5-cc40a4456b34",
@@ -26,7 +26,7 @@
         "path": "tmhna/telemetry/myinsights",
         "responseMode": "responseNode",
         "options": {
-          "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
+          "allowedOrigins": "https://tmhna-demo-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
         }
       },
       "id": "2632c6e9-0d7e-43c6-bcdf-10c98545c0cd",
@@ -710,7 +710,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "526a983f-1081-43de-bf84-8e56702d88ba",
+  "versionId": "99fac3ad-9739-4056-b106-351ddaab7336",
   "meta": {
     "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
   },

@@ -7,7 +7,7 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 | Piece | State |
 |---|---|
 | Supabase (schema v0.2 + migrations 001 to 004 + seed v0.3 + SOP text) | **Live** (004 + SOPs added 12/8) |
-| Web app | **Live locally**; Vercel deploy pending |
+| Web app | **Live on Vercel**: https://tmhna-demo-web.vercel.app (12/8) |
 | n8n: WF1, WF2, WF4, WF4b, WF7, WF9, WF10 | **Live** on the Kelley server |
 | **Beats 1 → 4 (fleet order)** | **Working end to end live** (12/7); duplicate-order guard tested live 12/7 |
 | Fault agents: WF5 (SOPs via the KG), WF6, WF3 | **Live** (12/8); SOP text loaded (migration 004) |
@@ -43,7 +43,7 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 
 **5. If there's time**
 - [ ] Optional, production path: $5 OpenAI credit → WF11 + `WF5_service_worker_vector.json` (vector search). Not needed for the demo
-- [ ] Vercel (steps under "Hosting" below); it can slip to 12/9, the app runs locally
+- [x] Vercel live (12/8). Still to do: re-download WF1, WF4, WF10 into `n8n/` (new Allowed Origins), click through all four beats on the live URL
 - [ ] One full run of the Demo Guide (all four beats), then Reset
 
 ## Team meeting (12/9)
@@ -82,10 +82,10 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 The code doesn't change; these connections do:
 - [x] `web/vercel.json`: Vite preset, build `npm run build`, output `dist`, rewrite `/*` → `/index.html` (otherwise refreshing `/approvals` 404s)
 - [x] Local dev server pinned to port 5173 (`strictPort`), so it never silently moves to a port n8n doesn't allow
-- [ ] Vercel: import the GitHub repo, **Root Directory = `web`**
-- [ ] Vercel env vars (Production): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key), `VITE_N8N_URL=https://agentic.kelley.iu.edu/webhook/tmhna`; no `VITE_MOCK`. `VITE_` vars are baked in at build time, so redeploy after changing them
-- [ ] n8n: add the Vercel **production** URL (e.g. `https://tmhna-agent-console.vercel.app`) to Allowed Origins on WF4 chat, WF1 (both webhooks) and WF10, then republish each. Keep the localhost entries. Preview deployments get a new URL each time, so test previews locally
-- [ ] Supabase Auth > URL Configuration: Site URL = the Vercel URL (only matters for email links)
+- [x] Vercel: project `tmhna-demo-web`, root `web` (12/8). Live: https://tmhna-demo-web.vercel.app
+- [x] Vercel env vars (Production): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key), `VITE_N8N_URL=https://agentic.kelley.iu.edu/webhook/tmhna`; no `VITE_MOCK`. `VITE_` vars are baked in at build time, so redeploy after changing them
+- [x] (12/8; CORS pre-check passes on all 4 webhooks) n8n: add the Vercel **production** URL (e.g. `https://tmhna-agent-console.vercel.app`) to Allowed Origins on WF4 chat, WF1 (both webhooks) and WF10, then republish each. Keep the localhost entries. Preview deployments get a new URL each time, so test previews locally
+- [x] Supabase Auth > URL Configuration: Site URL = the Vercel URL (only matters for email links)
 - [ ] Nothing to change for approvals: WF9's resume reply already allows any origin, and Supabase reads/Realtime work from any origin
 
 ## Front end (remaining)
