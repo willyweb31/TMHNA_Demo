@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -12,13 +11,13 @@
           ]
         }
       },
-      "id": "cf3f5353-0b38-49b5-bbe4-fc0a0ddb058f",
+      "id": "4da72316-7dac-44c6-9f65-3e24866dc841",
       "name": "When called (proposal_id)",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        0,
-        0
+        -16,
+        240
       ]
     },
     {
@@ -29,14 +28,20 @@
           "queryReplacement": "={{ $json.proposal_id }}"
         }
       },
-      "id": "32971471-aae4-40f8-a5f7-9a3ee8413079",
+      "id": "09f1c9f1-912e-4181-adcd-ad4c795fa202",
       "name": "Evaluate gate (ops.evaluate_gate)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        240,
-        0
-      ]
+        224,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -62,13 +67,13 @@
         },
         "options": {}
       },
-      "id": "9d1b2351-8ea8-4c5d-a5ff-10c9250bd416",
+      "id": "90fd36fb-1d3b-4640-ae21-5e074a9e9fc8",
       "name": "Auto tier?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        480,
-        0
+        464,
+        240
       ]
     },
     {
@@ -79,15 +84,21 @@
           "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
         }
       },
-      "id": "707519f2-d4a4-4345-a664-5a8a0950deb4",
+      "id": "d59c2170-96f2-47a9-b4fc-54d56d49cb31",
       "name": "Execute proposal (auto)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        720,
-        -160
+        704,
+        80
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -97,15 +108,21 @@
           "queryReplacement": "={{ $json.status }},{{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
         }
       },
-      "id": "f1f584c9-e28e-4ee6-88d0-20558623e0ed",
+      "id": "4ec181b4-fce9-4728-a4b2-9403d46a69ac",
       "name": "Update event (auto)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        960,
-        -160
+        944,
+        80
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -131,13 +148,13 @@
         },
         "options": {}
       },
-      "id": "1a6954fb-dd94-4163-aaa7-dad3715bb206",
+      "id": "52924561-3791-4f8b-91ea-a0b6ce89f1e9",
       "name": "Needs approval?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        720,
-        120
+        704,
+        368
       ]
     },
     {
@@ -148,15 +165,21 @@
           "queryReplacement": "={{ $execution.resumeUrl.replace(/^https?:\\/\\/[^/]+/, 'https://agentic.kelley.iu.edu') }},{{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
         }
       },
-      "id": "4756b9b6-602b-48d4-90d0-d6065264c185",
+      "id": "3f23072c-0a92-45f9-a6ed-af84e4b07e23",
       "name": "Save resume URL",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        960,
-        40
+        944,
+        288
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -166,15 +189,21 @@
           "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
         }
       },
-      "id": "3a1cbf3b-5379-4b80-bb3e-3ce07cf3bd2d",
+      "id": "7f3cd219-c01f-4fe8-a2b3-fa5dcf5a1127",
       "name": "Mark event proposed",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1200,
-        40
+        1184,
+        288
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -182,19 +211,18 @@
         "httpMethod": "POST",
         "responseMode": "responseNode",
         "limitWaitTime": true,
-        "limitType": "afterTimeInterval",
         "resumeAmount": 24,
-        "resumeUnit": "hours",
         "options": {}
       },
-      "id": "63981729-a400-4cea-9934-c4b455f61899",
+      "id": "f67ca631-1bc7-4a38-90eb-d7ba40cdacf5",
       "name": "Wait for approval",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        1440,
-        40
-      ]
+        1424,
+        288
+      ],
+      "webhookId": "fc7a3fb1-1f63-48ee-8175-848e03fded72"
     },
     {
       "parameters": {
@@ -204,15 +232,21 @@
           "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
         }
       },
-      "id": "69933434-5a31-489b-b496-fc1df76c7557",
+      "id": "f03bf13a-5c99-4dc1-a7c7-fd28ef79758e",
       "name": "Check decision",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1680,
-        40
+        1664,
+        288
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -238,13 +272,13 @@
         },
         "options": {}
       },
-      "id": "c87c030e-092d-44fb-91dd-0e15ceb55564",
+      "id": "a87b65fd-4a62-4dbb-b12c-e0ab68e50b61",
       "name": "Approved?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1920,
-        40
+        1904,
+        288
       ]
     },
     {
@@ -255,15 +289,21 @@
           "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.proposal_id }}"
         }
       },
-      "id": "25f8d4ff-0ee7-4525-92e3-fc7932ca4738",
+      "id": "1630f62e-e655-4689-b3ba-268e6338f6ca",
       "name": "Execute proposal (approved)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        2160,
-        -60
+        2144,
+        176
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -280,13 +320,13 @@
           }
         }
       },
-      "id": "c4f5bcd3-1163-46ac-8ff9-815c004b54f2",
+      "id": "5ad7dc05-5278-4e65-b900-c40375dda67b",
       "name": "Reply to approver",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        2400,
-        -60
+        2384,
+        176
       ]
     },
     {
@@ -297,15 +337,21 @@
           "queryReplacement": "={{ $('Execute proposal (approved)').first().json.status }},{{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
         }
       },
-      "id": "b00cd774-9358-4336-873b-6ccd7559a0a0",
+      "id": "54e8a9d5-ed7b-4a60-816e-8e887ee7b6d4",
       "name": "Update event (approved)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        2640,
-        -60
+        2624,
+        176
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -322,13 +368,13 @@
           }
         }
       },
-      "id": "db603f3c-3740-4cbd-95c7-bc94d19fbc8a",
+      "id": "b1f1c9bc-d05d-41e8-a988-2d2b73670338",
       "name": "Reply not approved",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        2160,
-        160
+        2144,
+        400
       ]
     },
     {
@@ -339,15 +385,21 @@
           "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
         }
       },
-      "id": "f85f7677-e227-46f9-812a-705acc4d71dd",
+      "id": "a461e7f9-8e53-40c5-97f0-e7f24f455f63",
       "name": "Mark event closed (not approved)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        2400,
-        160
+        2384,
+        400
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     },
     {
       "parameters": {
@@ -357,17 +409,24 @@
           "queryReplacement": "={{ $('Evaluate gate (ops.evaluate_gate)').first().json.run_id }}"
         }
       },
-      "id": "e60dc5c5-4945-47d9-8987-17328858fd71",
+      "id": "260b06b1-ea1b-4ee2-aaf9-761d4c495fed",
       "name": "Mark event closed (blocked)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        960,
-        240
+        944,
+        480
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "8b4WdzW9dV1mcs0q",
+          "name": "TMHNA s4_gateway"
+        }
+      }
     }
   ],
+  "pinData": {},
   "connections": {
     "When called (proposal_id)": {
       "main": [
@@ -534,8 +593,16 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "pinData": {}
+  "versionId": "20b6354a-bf08-4991-afe6-8e7c5d2f0569",
+  "meta": {
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "wUZ8WiySQzHn9bth",
+  "tags": []
 }

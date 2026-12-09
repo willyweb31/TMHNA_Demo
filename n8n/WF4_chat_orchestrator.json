@@ -10,13 +10,13 @@
           "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
         }
       },
-      "id": "fb48787f-675c-43a9-827a-b4e393a00a5b",
+      "id": "d82c7e33-383f-4b19-8bbe-c85b4d33bc36",
       "name": "Chat webhook (POST /tmhna/chat)",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -560,
-        -352
+        10512,
+        2192
       ],
       "webhookId": "3758af30-aa9c-4f65-a913-6d8d5e4eb589"
     },
@@ -44,13 +44,13 @@
           }
         }
       },
-      "id": "31ba3ea3-9377-4786-8964-b18c8e818d30",
+      "id": "b8d89438-39f1-4293-b93c-3a73a9bc3377",
       "name": "Verify Supabase sign-in",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        -336,
-        -352
+        10736,
+        2192
       ],
       "onError": "continueErrorOutput"
     },
@@ -62,13 +62,13 @@
           "responseCode": 401
         }
       },
-      "id": "33282a81-96be-4995-89e1-025453e3174d",
+      "id": "91f0b7de-457f-44b2-abaa-48747c5c4c5d",
       "name": "Reply 401 not signed in",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        -112,
-        -144
+        10960,
+        2400
       ]
     },
     {
@@ -77,13 +77,13 @@
         "query": "select ops.demo_as_of()::text as as_of;",
         "options": {}
       },
-      "id": "c312881a-ba23-4c29-b9ce-b60964438cb9",
+      "id": "d8022aa0-a0da-4c57-a3d3-26f68ddf6e02",
       "name": "Get planning date",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        -112,
-        -352
+        10960,
+        2192
       ],
       "credentials": {
         "postgres": {
@@ -96,13 +96,13 @@
       "parameters": {
         "jsCode": "// Row for ops.requests: the human entry point (SPEC.md section 5).\n// user_id comes from Supabase's answer, never from the request body.\nreturn [{ json: {\n  channel: 'web',\n  user_id: $('Verify Supabase sign-in').first().json.body.id,\n  message: $('Chat webhook (POST /tmhna/chat)').first().json.body.message,\n}}];"
       },
-      "id": "a46a6fe0-1458-4a0e-9a18-5d294e562c81",
+      "id": "ddfa21a2-6d20-4c25-aa91-fcf2bd753e64",
       "name": "Shape request row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        96,
-        -352
+        11168,
+        2192
       ]
     },
     {
@@ -210,13 +210,13 @@
         },
         "options": {}
       },
-      "id": "36ff2ae8-b14d-4188-96b3-108e3475dccf",
+      "id": "e9787e9e-5d45-4f03-98e9-e36f92501a3a",
       "name": "Log request (ops.requests)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        320,
-        -352
+        11392,
+        2192
       ],
       "credentials": {
         "postgres": {
@@ -229,13 +229,13 @@
       "parameters": {
         "jsCode": "// Inputs for the agent and its tools. run_id is the new ops.requests id (a real uuid);\n// the browser's own run_id is ignored. session_id keys the chat memory.\nconst body = $('Chat webhook (POST /tmhna/chat)').first().json.body;\nconst req = $input.first().json;\nreturn [{ json: {\n  chatInput: body.message,\n  session_id: body.session_id || req.id,\n  run_id: req.id,\n  user_id: req.user_id,\n  as_of: $('Get planning date').first().json.as_of,\n}}];"
       },
-      "id": "d59b0f29-2749-4fde-beaf-46ce4f435a9d",
+      "id": "c29c4d29-f5a8-4559-9475-da75a93facf9",
       "name": "Prepare agent input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        544,
-        -352
+        11616,
+        2192
       ]
     },
     {
@@ -243,17 +243,17 @@
         "promptType": "define",
         "text": "={{ $json.chatInput }}",
         "options": {
-          "systemMessage": "=You are the TMHNA sales and service assistant. You help dealers order forklifts and answer service questions. Today's planning date is {{ $json.as_of }}; read dates like \"March 1\" relative to it (the next March 1 after it).\n\nRules you must follow:\n1. Before calling get_delivery_options you need four things: the truck model code, the quantity, the delivery region as a two-letter US state code, and the need-by date as YYYY-MM-DD. If anything is missing or unclear, ask ONE short question. Never guess.\n2. Use list_truck_models to turn a description (for example \"electric reach truck\") into a model code. If exactly one model fits, name it and ask the dealer to confirm it before checking delivery.\n3. Never state a date, quantity, plant or price that a tool did not return. You do not calculate delivery dates; the delivery system does.\n4. When get_delivery_options returns: say how many options there are and whether any meets the need-by date, then recommend the option in its \"recommendation\" field with one plain-English reason (for example, splitting across two plants to make the date). The screen shows each option as a card, so do not list every line.\n5. When the dealer explicitly confirms an option (for example \"confirm option 1\"), call place_fleet_order once with that option number and the same model, quantity, region and need-by date you used for get_delivery_options. Then reply in at most two sentences: the order was submitted for approval, and the approval system decides who must sign off; never state an approval tier, price or outcome yourself. If place_fleet_order fails, say nothing was submitted and why. If it says the order was already submitted, say so in one sentence and call no other tool in that turn. Never call it without an explicit confirmation.\n6. Never show proposal ids, run ids, uuids, function names or other internal codes; model codes like 7500-R45TT are fine. Keep replies under 80 words. Plain English, no markdown tables. Write dates for people, like \"March 1, 2027\", not 2027-03-01.",
+          "systemMessage": "=You are the TMHNA sales and service assistant. You help dealers order forklifts and answer service questions. Today's planning date is {{ $json.as_of }}; read dates like \"March 1\" relative to it (the next March 1 after it).\n\nRules you must follow:\n1. Before calling get_delivery_options you need four things: the truck model code, the quantity, the delivery region as a two-letter US state code, and the need-by date as YYYY-MM-DD. If anything is missing or unclear, ask ONE short question. Never guess.\n2. Use list_truck_models to turn a description (for example \"electric reach truck\") into a model code. If exactly one model fits, name it and ask the dealer to confirm it before checking delivery.\n3. Never state a date, quantity, plant or price that a tool did not return. You do not calculate delivery dates; the delivery system does.\n4. When get_delivery_options returns: say how many options there are and whether any meets the need-by date, then recommend the option in its \"recommendation\" field with one plain-English reason (for example, splitting across two plants to make the date). The screen shows each option as a card, so do not list every line.\n5. When the dealer explicitly confirms an option (for example \"confirm option 1\"), call place_fleet_order once with that option number and the same model, quantity, region and need-by date you used for get_delivery_options. Then reply in at most two sentences: the order was submitted for approval, and the approval system decides who must sign off; never state an approval tier, price or outcome yourself. If place_fleet_order fails, say nothing was submitted and why. If it says the order was already submitted, say so in one sentence and call no other tool in that turn. Never call it without an explicit confirmation.\n6. Your chat history shows only the text of your earlier replies, not the tool calls behind them. Every date and option you gave earlier came from a tool. Never apologize for, correct or comment on an earlier reply unless a new tool result actually differs from it.\n7. Never show proposal ids, run ids, uuids, function names or other internal codes; model codes like 7500-R45TT are fine. Keep replies under 80 words. Plain English, no markdown tables. Write dates for people, like \"March 1, 2027\", not 2027-03-01.",
           "maxIterations": 6
         }
       },
-      "id": "76699871-7b8e-4020-aaa5-4a9623a1be65",
+      "id": "ec565c09-1266-41ba-9af2-57d24f752162",
       "name": "Chat orchestrator (Sonnet)",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 2,
       "position": [
-        784,
-        -352
+        11856,
+        2192
       ]
     },
     {
@@ -268,13 +268,13 @@
           "temperature": 0
         }
       },
-      "id": "daf7876a-b11e-4ae0-bc2f-9261d85133de",
+      "id": "2f688b25-0ac6-4ae8-8693-fd9587b60687",
       "name": "Claude Sonnet 5.5",
       "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
       "typeVersion": 1.3,
       "position": [
-        640,
-        -112
+        11712,
+        2432
       ],
       "credentials": {
         "anthropicApi": {
@@ -289,13 +289,13 @@
         "sessionKey": "={{ $json.session_id }}",
         "contextWindowLength": 10
       },
-      "id": "9f204383-5949-4189-8ad6-c60bd36917f8",
+      "id": "c3ca5e17-3a90-4f7e-b296-b0a9972a961f",
       "name": "Chat memory (Postgres)",
       "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
       "typeVersion": 1.3,
       "position": [
-        784,
-        -112
+        11856,
+        2432
       ],
       "credentials": {
         "postgres": {
@@ -312,13 +312,13 @@
         "query": "select model, description, brand, capacity_class, list_price from s4.truck_model order by model;",
         "options": {}
       },
-      "id": "9c9c9509-8bf0-48c1-8f38-6489bf6780d8",
+      "id": "2bf6a782-90de-4aef-b468-1965c2edff66",
       "name": "list_truck_models",
       "type": "n8n-nodes-base.postgresTool",
       "typeVersion": 2.5,
       "position": [
-        928,
-        -112
+        12000,
+        2432
       ],
       "credentials": {
         "postgres": {
@@ -398,13 +398,13 @@
           "convertFieldsToString": false
         }
       },
-      "id": "ad65f6da-b9af-467a-9e27-42945c334109",
+      "id": "46e56596-0190-42a4-8b58-5f690f5bf759",
       "name": "get_delivery_options",
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "typeVersion": 2.2,
       "position": [
-        1152,
-        -112
+        12224,
+        2432
       ]
     },
     {
@@ -415,13 +415,13 @@
           "queryReplacement": "={{ $('Prepare agent input').first().json.run_id }}"
         }
       },
-      "id": "4f68c884-654b-4409-9081-8bee020fbcfb",
+      "id": "2ec3bf1f-18e1-4388-a660-e0aa38e5bd07",
       "name": "Get options from WF7",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1056,
-        -352
+        12128,
+        2192
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -435,39 +435,39 @@
       "parameters": {
         "jsCode": "// Response for the Assistant page: {run_id, reply, citations[], options[]?, proposal_id?}.\n// Options come straight from WF7's logged output and the proposal id from the database,\n// never from the model's text, so every date and the order itself are what the system holds.\nconst prep = $('Prepare agent input').first().json;\nconst reply = $('Chat orchestrator (Sonnet)').first().json.output;\nconst sp = $('Get options from WF7').first().json.output;   // undefined if WF7 wasn't called this turn\nconst worker = typeof sp === 'string' ? JSON.parse(sp) : sp;\nconst options = worker?.options ?? [];\nconst proposalId = $input.first().json.proposal_id;          // set if WF4b ran this turn\n// If an order was placed this turn, any options are the agent's re-check before ordering,\n// not new choices: leave them out so the option cards don't appear a second time.\nreturn [{ json: {\n  run_id: prep.run_id,\n  reply,\n  citations: worker?.evidence ?? [],\n  ...(options.length && !proposalId ? { options } : {}),\n  ...(proposalId ? { proposal_id: proposalId } : {}),\n}}];"
       },
-      "id": "1c541f9a-8af4-4653-8b5c-15559fbd780f",
+      "id": "b8fea04b-ecbc-4f95-b24b-dff7660317b9",
       "name": "Build response",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1248,
-        -352
+        12320,
+        2192
       ]
     },
     {
       "parameters": {
         "options": {}
       },
-      "id": "0e999d71-f095-4b07-96c7-8d536a65eb40",
+      "id": "7467c27c-9fc2-4ad1-9547-5ee9899d2a92",
       "name": "Reply to browser",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1456,
-        -352
+        12528,
+        2192
       ]
     },
     {
       "parameters": {
         "jsCode": "// One ops.agent_runs row for the orchestrator step, with a one-line summary for the feed.\nconst r = $input.first().json;\nconst prep = $('Prepare agent input').first().json;\nreturn [{ json: {\n  run_id: r.run_id,\n  agent: 'chat_orchestrator',\n  model: 'claude-sonnet-5-5',\n  input: JSON.stringify({ message: prep.chatInput, session_id: prep.session_id }),\n  output: JSON.stringify({\n    summary: r.proposal_id ? 'Submitted the confirmed option for approval'\n           : r.options ? `Presented ${r.options.length} delivery option(s)` : String(r.reply).slice(0, 120),\n    reply: r.reply,\n  }),\n}}];"
       },
-      "id": "4edbdadd-60af-4d5a-921b-87df2dd3d480",
+      "id": "b3f76ff0-830b-4720-a505-3ced5cc37c05",
       "name": "Shape agent log row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1680,
-        -352
+        12752,
+        2192
       ]
     },
     {
@@ -605,13 +605,13 @@
         },
         "options": {}
       },
-      "id": "4fb34edc-7762-4846-92d4-a8bad1bb9b83",
+      "id": "8ec20ef7-605f-4505-a1ce-10ddb4d6a87c",
       "name": "Log to ops.agent_runs",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1904,
-        -352
+        12976,
+        2192
       ],
       "credentials": {
         "postgres": {
@@ -625,20 +625,21 @@
         "description": "Submits the delivery option the dealer explicitly confirmed (for example 'confirm option 1') as a sales order for approval. Call it ONLY after an explicit confirmation, once per order. Pass the option number and the same model, quantity, region and need-by date you used for get_delivery_options. It returns the proposal id; it does not decide approval.",
         "workflowId": {
           "__rl": true,
+          "value": "ey9mu4tKqdihOf5E",
           "mode": "list",
-          "value": "",
+          "cachedResultUrl": "/workflow/ey9mu4tKqdihOf5E",
           "cachedResultName": "TMHNA WF4b Place fleet order"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
+            "run_id": "={{ $json.run_id }}",
+            "user_id": "={{ $json.user_id }}",
             "option_no": "={{ $fromAI('option_no', 'The option number the dealer confirmed, for example 1', 'number') }}",
             "model": "={{ $fromAI('model', 'Same truck model code used for get_delivery_options, for example 7500-R45TT', 'string') }}",
             "quantity": "={{ $fromAI('quantity', 'Same number of trucks used for get_delivery_options', 'number') }}",
             "region": "={{ $fromAI('region', 'Same two-letter US state code used for get_delivery_options, for example OH', 'string') }}",
-            "need_by": "={{ $fromAI('need_by', 'Same need-by date used for get_delivery_options, as YYYY-MM-DD', 'string') }}",
-            "run_id": "={{ $json.run_id }}",
-            "user_id": "={{ $json.user_id }}"
+            "need_by": "={{ $fromAI('need_by', 'Same need-by date used for get_delivery_options, as YYYY-MM-DD', 'string') }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -649,8 +650,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "number",
-              "removed": false
+              "type": "number"
             },
             {
               "id": "model",
@@ -659,8 +659,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "quantity",
@@ -669,8 +668,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "number",
-              "removed": false
+              "type": "number"
             },
             {
               "id": "region",
@@ -679,8 +677,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "need_by",
@@ -689,8 +686,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "run_id",
@@ -699,8 +695,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "user_id",
@@ -709,21 +704,20 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             }
           ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": false
         }
       },
-      "id": "959b44cf-5465-4e21-a3da-44b4e377bb9f",
+      "id": "e4b08931-d54a-4076-a2a5-6493af921d05",
       "name": "place_fleet_order",
       "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
       "typeVersion": 2.2,
       "position": [
-        1312,
-        -112
+        12384,
+        2432
       ]
     },
     {
@@ -734,13 +728,13 @@
           "queryReplacement": "={{ $('Prepare agent input').first().json.run_id }}"
         }
       },
-      "id": "8fb219d8-a61e-487c-af56-06773b6bcb01",
+      "id": "7021d83a-c6c3-4ac1-8fa0-6028a0bd00ba",
       "name": "Get proposal from this run",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1166,
-        -512
+        12240,
+        2032
       ],
       "alwaysOutputData": true,
       "credentials": {
@@ -953,7 +947,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "b51ecfac-164b-425f-a3c1-114637d02bc5",
+  "versionId": "579f5f6b-4c22-4dcb-b6c5-c81b9c8eae82",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"

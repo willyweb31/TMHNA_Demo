@@ -4,12 +4,12 @@ title: Hydraulic pump replacement (Toyota)
 process: service
 fault_codes: [P0C12]
 models: [8FBE20U, 8FGCU25]
-status: DRAFT (placeholder until the team's SOP authors replace it)
+status: Demo data (invented for a class prototype)
 ---
 
 # SOP-SVC-031 Hydraulic pump replacement
 
-**DRAFT** | Class prototype. Use this procedure for simulated service orders only.
+**Demo data** | Class prototype. Use this procedure for simulated service orders only.
 
 ## Applies to
 

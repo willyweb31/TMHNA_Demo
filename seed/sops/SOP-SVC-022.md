@@ -4,12 +4,12 @@ title: Traction motor diagnosis and replacement (Toyota 8FBE20U)
 process: service
 fault_codes: [P0A3F]
 models: [8FBE20U]
-status: DRAFT (placeholder until the team's SOP authors replace it)
+status: Demo data (invented for a class prototype)
 ---
 
 # SOP-SVC-022 Traction motor diagnosis and replacement
 
-**DRAFT** | Class prototype. Use this procedure for simulated service orders only.
+**Demo data** | Class prototype. Use this procedure for simulated service orders only.
 
 ## Applies to
 

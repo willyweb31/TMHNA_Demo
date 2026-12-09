@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -12,7 +11,7 @@
           ]
         }
       },
-      "id": "812c78c5-dfe8-433a-a878-93869ec7953d",
+      "id": "85b4a5dc-c9a2-4c87-9427-6b6b426674bc",
       "name": "When called by WF2 (event_id)",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
@@ -29,12 +28,12 @@
           "queryReplacement": "={{ $json.event_id }}"
         }
       },
-      "id": "3b024594-f9aa-49e3-a81e-de4af0275539",
+      "id": "97f24463-4d3e-421d-837f-0ed463fd2dcb",
       "name": "Read event + truck + KG facts",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        260,
+        256,
         0
       ],
       "credentials": {
@@ -46,11 +45,11 @@
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
+          "value": "6obTHZxIujtNEoOj",
           "mode": "list",
-          "value": "",
+          "cachedResultUrl": "/workflow/6obTHZxIujtNEoOj",
           "cachedResultName": "TMHNA WF5 Service worker"
         },
         "workflowInputs": {
@@ -72,8 +71,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "equipment",
@@ -82,8 +80,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "model",
@@ -92,8 +89,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "fault_code",
@@ -102,8 +98,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "fault_label",
@@ -112,8 +107,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "component_label",
@@ -122,35 +116,33 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             }
           ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
-        "mode": "once",
         "options": {
           "waitForSubWorkflow": true
         }
       },
-      "id": "df3ac374-40d4-4614-a751-ce6d0931bfa8",
+      "id": "cc3f6511-eea3-4b37-b26b-a341cb7b911f",
       "name": "Service worker (WF5)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        520,
+        528,
         0
       ],
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
+          "value": "53Z6Bf9gVT1XkTyK",
           "mode": "list",
-          "value": "",
+          "cachedResultUrl": "/workflow/53Z6Bf9gVT1XkTyK",
           "cachedResultName": "TMHNA WF6 Parts worker"
         },
         "workflowInputs": {
@@ -170,8 +162,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "equipment",
@@ -180,8 +171,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "fault_code",
@@ -190,8 +180,7 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             },
             {
               "id": "recommended_part",
@@ -200,24 +189,22 @@
               "defaultMatch": false,
               "display": true,
               "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
+              "type": "string"
             }
           ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
-        "mode": "once",
         "options": {
           "waitForSubWorkflow": true
         }
       },
-      "id": "0843a294-ff5b-4613-b6f0-81239fb5560e",
+      "id": "464209a8-eeb4-4b2d-b593-af36392fdefb",
       "name": "Parts worker (WF6)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        780,
+        784,
         0
       ],
       "onError": "continueRegularOutput"
@@ -227,7 +214,7 @@
         "promptType": "define",
         "text": "=You are the fault orchestrator for TMHNA's service operation. Two workers have looked at a truck fault. Review their findings and write the service order text. You do not decide approval: a deterministic gate does that from the database.\n\nEvent: {{ JSON.stringify($('Read event + truck + KG facts').first().json) }}\n\nService worker (SOP search): {{ JSON.stringify($('Service worker (WF5)').first().json) }}\n\nParts worker (stock + fit): {{ JSON.stringify($('Parts worker (WF6)').first().json) }}\n\nDecide:\n- consistent: true only if the service finding, the part and the KG component all describe the same repair. If either worker is not \"ok\", or they disagree, false.\n- priority: 1 = truck down or safety risk, 2 = degraded but usable, 3 = routine, 4 = low. Use the SOP's priority when the service worker returned one.\n- description: maintenance order short text, at most 40 characters, for example \"Replace mast height encoder\".\n- summary: one plain-English sentence for the operations feed about what was found and proposed.\nNever invent part numbers, stock, prices or hours.\n\nReply with ONE JSON object and nothing else:\n{\"consistent\": true | false, \"priority\": 1-4, \"description\": \"...\", \"summary\": \"...\", \"concern\": \"empty, or why a human should look\"}"
       },
-      "id": "5c0d1c81-f577-4c60-b640-83bd29102934",
+      "id": "3cd73f66-106a-429e-b55d-2fbd36b94154",
       "name": "Review findings (Sonnet)",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
@@ -249,13 +236,13 @@
           "temperature": 0
         }
       },
-      "id": "40216180-c937-416e-a2eb-1cdd2beee35e",
+      "id": "2911eb15-4798-4fb0-be09-2934cb457c3f",
       "name": "Claude Sonnet 5.5",
       "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
       "typeVersion": 1.3,
       "position": [
         1040,
-        220
+        224
       ],
       "credentials": {
         "anthropicApi": {
@@ -268,12 +255,12 @@
       "parameters": {
         "jsCode": "function parseModelJson(text) {\n  const s = String(text ?? '');\n  const a = s.indexOf('{'), b = s.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }\n}\n\n// One service_order_bundle proposal (SPEC.md section 7). Numbers come from the database and the\n// workers' checked outputs, never from the review text: parts from WF6, labor hours from the KG\n// standard (falls back to the SOP's figure). The review can only escalate: if Sonnet flags an\n// inconsistency, worker_statuses gets a non-ok entry and the gate's workers_ok check fails.\n// Gate-owned columns (tier, value, checks, status) are left out; a trigger blanks them anyway.\nconst ev = $('Read event + truck + KG facts').first().json;\nconst svcRaw = $('Service worker (WF5)').first().json;\nconst prtRaw = $('Parts worker (WF6)').first().json;\nconst revRaw = $input.first().json;\nconst svc = svcRaw.agent ? svcRaw : { status: 'error', evidence: [], summary: 'Service worker failed' };\nconst prt = prtRaw.agent ? prtRaw : { status: 'error', evidence: [], summary: 'Parts worker failed', cost_estimate_usd: 0 };\nconst rev = parseModelJson(revRaw.text);\n\nconst pf = prt.status === 'ok' ? prt.proposed_action.fields : null;\nconst labor = ev.std_labor_hours ?? svc.proposed_action?.fields?.labor_hours_sop ?? null;\nconst priority = Number.isInteger(rev?.priority) && rev.priority >= 1 && rev.priority <= 4 ? rev.priority\n  : (svc.proposed_action?.fields?.priority_sop ?? 2);\nconst description = String(rev?.description || `${ev.fault_code} ${ev.component_label}`).slice(0, 40);\nconst review = !rev ? 'error' : rev.consistent === true ? 'ok' : 'unknown';\n\nconst evidence = [\n  ...(svc.evidence ?? []),\n  ...(prt.evidence ?? []),\n  ...(ev.component_id ? [{ source: 'kg', ref: `fault:${ev.fault_code} INDICATES ${ev.component_id}`,\n                           excerpt: `${ev.component_label}; SOP coverage: ${ev.kg_sops || 'none'}` }] : []),\n];\n\nreturn [{ json: {\n  run_id: ev.event_id,\n  origin: 'event',\n  action: 'service_order_bundle',\n  payload: JSON.stringify({\n    equipment: ev.equipment,\n    description,\n    priority,\n    fault_code: ev.fault_code,\n    labor_hours: labor,\n    parts: pf ? [{ product: pf.product, plant: pf.plant, storage_location: pf.storage_location, quantity: pf.quantity }] : [],\n  }),\n  worker_statuses: JSON.stringify({ service: svc.status, parts: prt.status, orchestrator_review: review }),\n  evidence: JSON.stringify(evidence),\n  agent_cost_estimate_usd: prt.cost_estimate_usd ?? 0,\n  proposed_by: 'fault_orchestrator',\n  // carried to the log step (not table columns):\n  _summary: rev?.summary || `${ev.fault_code} on ${ev.equipment}: service ${svc.status}, parts ${prt.status}`,\n  _concern: rev?.concern || (review === 'ok' ? '' : 'review did not confirm the findings'),\n}}];"
       },
-      "id": "68a56197-cfbc-4944-9f99-55164ae5b26a",
+      "id": "28144d62-df06-44da-b284-1de1dbf76c6f",
       "name": "Build proposal row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1300,
+        1296,
         0
       ]
     },
@@ -281,18 +268,17 @@
       "parameters": {
         "jsCode": "// The insert maps every field to a column, so remove the two log-only fields first.\nconst { _summary, _concern, ...row } = $input.first().json;\nreturn [{ json: row }];"
       },
-      "id": "d8a83fe6-f246-423d-bb07-fbebe17713a5",
+      "id": "07b77141-66a4-47e7-9c52-f9e362fb1b79",
       "name": "Drop log-only fields",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        1568,
         0
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -306,17 +292,252 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "origin",
+              "displayName": "origin",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "final_payload",
+              "displayName": "final_payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "worker_statuses",
+              "displayName": "worker_statuses",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "evidence",
+              "displayName": "evidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "agent_cost_estimate_usd",
+              "displayName": "agent_cost_estimate_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "proposed_by",
+              "displayName": "proposed_by",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "requested_by",
+              "displayName": "requested_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "est_value",
+              "displayName": "est_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "checks",
+              "displayName": "checks",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gate_tier",
+              "displayName": "gate_tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gate_reasons",
+              "displayName": "gate_reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "array",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "resume_url",
+              "displayName": "resume_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "s4_document",
+              "displayName": "s4_document",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "decided_at",
+              "displayName": "decided_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "a47aacfe-c931-42cd-a2b2-26ce60bf0686",
+      "id": "3c722c4e-ae67-4a21-8a3f-73df79475606",
       "name": "Insert proposal (ops.proposed_transactions)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1820,
+        1824,
         0
       ],
       "credentials": {
@@ -328,11 +549,11 @@
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
+          "value": "wUZ8WiySQzHn9bth",
           "mode": "list",
-          "value": "",
+          "cachedResultUrl": "/workflow/wUZ8WiySQzHn9bth",
           "cachedResultName": "TMHNA WF9 S4 gateway"
         },
         "workflowInputs": {
@@ -340,7 +561,9 @@
           "value": {
             "proposal_id": "={{ $json.id }}"
           },
-          "matchingColumns": [],
+          "matchingColumns": [
+            "proposal_id"
+          ],
           "schema": [
             {
               "id": "proposal_id",
@@ -356,12 +579,11 @@
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
-        "mode": "once",
         "options": {
           "waitForSubWorkflow": false
         }
       },
-      "id": "d3121926-1d51-41a8-9441-cb8bcc254776",
+      "id": "f5367f30-37ab-400e-84e7-9c98a7c7bcf4",
       "name": "Start WF9 gateway (don't wait)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -374,18 +596,17 @@
       "parameters": {
         "jsCode": "// Feed row for the orchestrator step, with the review's one-line summary.\nconst b = $('Build proposal row').first().json;\nconst p = $('Insert proposal (ops.proposed_transactions)').first().json;\nreturn [{ json: {\n  run_id: b.run_id,\n  agent: 'fault_orchestrator',\n  model: 'claude-sonnet-5-5',\n  input: JSON.stringify($('Read event + truck + KG facts').first().json),\n  output: JSON.stringify({\n    summary: `${b._summary} Sent to the gate.`,\n    concern: b._concern,\n    worker_statuses: JSON.parse(b.worker_statuses),\n    proposal_id: p.id,\n  }),\n}}];"
       },
-      "id": "9261e7fc-b4e3-4b31-bd15-d28a01e42e02",
+      "id": "754dca95-3c3d-4147-a32a-8d6f16ba6314",
       "name": "Shape log row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2340,
+        2336,
         0
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -399,17 +620,132 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "agent",
+              "displayName": "agent",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output",
+              "displayName": "output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latency_ms",
+              "displayName": "latency_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input_tokens",
+              "displayName": "input_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output_tokens",
+              "displayName": "output_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "11ab9cc3-4495-4813-aa89-a93fe61d99a3",
+      "id": "ce2cec0f-a1f1-4262-a97a-95c83ba9cd60",
       "name": "Log to ops.agent_runs",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        2600,
+        2608,
         0
       ],
       "credentials": {
@@ -420,6 +756,7 @@
       }
     }
   ],
+  "pinData": {},
   "connections": {
     "When called by WF2 (event_id)": {
       "main": [
@@ -543,8 +880,16 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "pinData": {}
+  "versionId": "93ac8a3e-64f2-455a-982f-b856f07b8ddc",
+  "meta": {
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "zUXl21iVIIMaCnxx",
+  "tags": []
 }

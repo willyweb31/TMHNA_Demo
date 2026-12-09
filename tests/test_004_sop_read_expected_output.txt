@@ -1,0 +1,18 @@
+=== S1 SOP rows loaded (embedding left null)
+   sop_id    | fault_codes |     models      | has_text 
+-------------+-------------+-----------------+----------
+ SOP-SVC-014 | E-221       | 7500-R45TT      | t
+ SOP-SVC-022 | P0A3F       | 8FBE20U         | t
+ SOP-SVC-031 | P0C12       | 8FBE20U,8FGCU25 | t
+(3 rows)
+
+=== S2 agent_runtime: WF5 retrieval through the KG (E-221, P0A3F, E-305 = none)
+ code  |   sop_id    
+-------+-------------
+ E-221 | SOP-SVC-014
+ E-305 | 
+ P0A3F | SOP-SVC-022
+(3 rows)
+
+=== S3 browser role cannot read SOPs (expect permission denied)
+psql:tests/test_004_sop_read.sql:23: ERROR:  permission denied for table sop_documents

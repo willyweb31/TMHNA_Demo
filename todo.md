@@ -1,49 +1,66 @@
 # TMHNA Agent Console: what's left
 
-Updated 2026-12-07 evening. Site visit 12/8 · **demo freeze 12/14** · presentation 12/17.
+Updated 2026-12-08 evening. Site visit done 12/8 · team meeting 12/9 · **demo freeze 12/14** · presentation 12/17.
 Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/README.md` (workflow setup). Tick boxes as you go.
 
 ## Status at a glance
 | Piece | State |
 |---|---|
-| Supabase (schema v0.2 + migrations 001 to 003 + seed v0.3) | **Live**, verified 12/7 |
-| Web app (mock mode + real sign-in) | **Live locally**, UI passes 1 and 2 done; Vercel deploy pending |
-| Fleet order chat: WF4 + WF7 | **Live**: clarifying question, then 3 option cards from the database |
-| Gateway: WF9 | **Live**: auto-post and wait-for-approval both tested |
-| Place order (WF4b), fog node (WF1), router (WF2), reset (WF10) | **Live** (12/7) |
-| **Beats 1 → 4 (fleet order)** | **Working end to end live** (12/7) |
-| Fault agents: WF3, WF5, WF6 + SOP ingestion | Not built (planned 12/9, after the site visit) |
+| Supabase (schema v0.2 + migrations 001 to 004 + seed v0.3 + SOP text) | **Live** (004 + SOPs added 12/8) |
+| Web app | **Live locally**; Vercel deploy pending |
+| n8n: WF1, WF2, WF4, WF4b, WF7, WF9, WF10 | **Live** on the Kelley server |
+| **Beats 1 → 4 (fleet order)** | **Working end to end live** (12/7); duplicate-order guard tested live 12/7 |
+| Fault agents: WF5 (SOPs via the KG), WF6, WF3 | **Live** (12/8); SOP text loaded (migration 004) |
+| Beats 2 and 3 (truck faults) | **Working end to end live from the app** (12/8) |
 
-## Tonight (12/7): finish everything with no AI (or little)
-- [x] Import + publish WF4b, WF10, WF2, WF1 (12/7; publish order matters: a called workflow must be published first)
-- [x] Download WF4 from n8n (12/7) and patch it (v2). Still to download: WF7, WF9 (and the other live ones) as backups
-- [x] WF4 v2 patch (12/7): `place_fleet_order` tool → WF4b, `proposal_id` in the reply, prompt rule 5, human-readable dates; re-imported and published
-- [x] Beats 1 → 4 live (12/7): clarifying question (asked for region) → 3 options → confirm → dual $640,000, 7/7 checks → Morgan Diaz (1 of 2) → Jordan Lee (2 of 2) → SO 2000001 posted (3 items, Feb 18) → 12 finished trucks + MUS1 weeks 2/1 and 2/8 booked → re-ask gives March 10. Refusals happen before anything is written, so they're confirmed on screen only
-- [x] (12/7: re-import + publish WF4) WF4 Build response: when a proposal was created this turn, don't also return options (the agent re-checked delivery before ordering, so the option cards came back a second time)
-- [x] (12/7: re-import + publish WF4) WF4 prompt: don't print proposal ids or internal codes in replies; keep the confirm reply to two sentences
-- [x] Test the machine path (12/7): Raymond E-221 and Toyota P0A3F accepted → one event shape → routed; E-118 ignored at the edge; raw payloads kept; CORS OK. Still to click it once from the app's simulator
-- [x] Test Reset via WF10 (12/7): 401 without sign-in; signed in → session 3, events cleared, 14 audit rows kept. Still to click it once from the Control Tower
-- [x] Unpin WF9's test data
-- [ ] Commit everything from 12/7 (see "Done 12/7"), then push
+## Tonight (12/8): demo working end to end
+**1. Back up**
+- [ ] Commit and push (14 files changed today: SOP wording, WF5 rule, WF11, site-visit changes 2 to 5, todo)
 
-## Tomorrow (12/8, after the site visit): do first
-- [x] WF4 + WF4b imported and published (12/7). Live test passed: clarifying question → 3 options → confirm → dual $640,000 proposal; confirming again (same chat and a fresh chat) refused, still 1 proposal (WF4b guard works)
-- [ ] **Re-import WF4** (prompt rule added 12/7 night: after an "already submitted" refusal, answer in one sentence and call no other tool). Found in the live test: after the refusal the agent re-checked delivery, the option cards came back and it added a made-up "I need to correct my first reply" line. Re-check tools still point at WF7 and WF4b after import
-- [ ] **Clear the test proposal** (11adc7b8, $640,000, awaiting approval, WF9 waiting on it): approve as Morgan Diaz then Jordan Lee to test beat 4 live, or click Reset in the Control Tower. Until then the dealer's same order is refused as a duplicate
-- [ ] Vercel setup (steps under "Hosting" below)
-- [ ] Fault agents import: WF11 (after `python3 seed/sops/build_ingest_workflow.py` with the reviewed SOPs) → WF5 → WF6 → WF3 → WF2. Needs OpenAI + Supabase service-key credentials. Steps: `n8n/README.md` section 2d
+**2. Update what's already in n8n (about 20 min)**
+- [x] **WF4** (done 12/8, plus a prompt rule against made-up "corrections"; live test passed: clarifying question → 3 options → clean two-sentence confirm, duplicate refused in one sentence): re-import (prompt rule: after an "already submitted" refusal, one sentence, no other tool). After import: credentials, pick **TMHNA WF4b Place fleet order** in the `place_fleet_order` tool (the JSON leaves it blank), check `get_delivery_options` still points at WF7, publish
+- [x] **WF1** (re-imported 12/8; live test passed: E-221 and P0A3F routed with operator_id, E-118 ignored with operator_id null): paste the two updated code steps from `n8n/WF1_fog_node.json` ("Normalize to one event shape", "Shape event row": adds `operator_id`) into the live WF1 and publish. Pasting beats re-importing: a second WF1 would clash on the same webhook paths
+- [x] **Clear the $640,000 test proposal** (11adc7b8; done 12/8. Test proposal c8610de1 from the 12/8 retest is open: approve or Reset before rehearsing): approve as Morgan Diaz, then Jordan Lee (a free beat 4 test), then **Reset** in the Control Tower
 
-## Next (12/9, after the site visit): the fault agents
-- [ ] OpenAI API key in n8n + team sign-off on the embedding model (text-embedding-3-small proposed)
-- [ ] SOP ingestion into `public.sop_documents`: WF11 drafted 12/7 (`n8n/WF11_sop_ingest.json`). After the team's SOP review tonight: `python3 seed/sops/build_ingest_workflow.py`, import, add Supabase (service key) + OpenAI credentials, run once
-- [ ] WF6 Parts worker (Haiku: stock + FITS, read only): drafted 12/7, import + test
-- [ ] WF5 Service worker (Haiku: SOP search, cites the SOP): drafted 12/7, import + test
-- [ ] WF3 Fault orchestrator (Sonnet: KG lookup, calls WF5 + WF6, one `service_order_bundle` proposal, starts WF9): drafted 12/7, import + test. Tiers checked on the local gate: E-221 auto $735, P0A3F single $5,550, E-305 single
-- [ ] Enable the WF3 node in WF2 and pick WF3: enabled in the JSON 12/7; re-import WF2 and pick WF3
-- [ ] Test beats 2 and 3 live
+**3. SOP text in Supabase (5 min, no OpenAI key: decided 12/8, WF5 retrieves SOPs through the KG)**
+- [x] SQL editor: ran `migrations/004_sop_read_for_agents.sql` and `seed/sops/sop_documents_load.sql` on Supabase (12/8) → 3 rows in `sop_documents`
+
+**4. Fault agents (2 to 4 h; `n8n/README.md` section 2d has test data and expected results)**
+- [x] **WF5** Service worker (live 12/8: E-221 ok with SOP-SVC-014, E-305 unknown) (`WF5_service_worker.json`, credentials agent_runtime + Anthropic only): import, test E-221 (`ok`, SOP-SVC-014, RY-ENC-221) and E-305 (`unknown`), publish
+- [x] **WF6** Parts worker (live 12/8: 1 x RY-ENC-221 from MUS1, $485): import, test E-221 (1 x RY-ENC-221 from MUS1), publish
+- [x] **WF3** Fault orchestrator (live 12/8: run by hand on the E-221 event → 7/7 checks, auto $735, MO 4000003 + reservation 1000003 posted, event executed): import, pick WF5, WF6 and WF9 in its three call nodes, publish
+- [x] **WF2** (live 12/8, WF3 enabled): in the live WF2, enable "Start WF3 fault orchestrator", pick WF3, publish (no re-import needed)
+- [x] **Beat 2** (live 12/8 from the app: about 5 s fault to MO 4000004, 7/7 checks, no human) from the simulator: RYM-7741 / E-221 → gate **auto**, $735, MO + reservation posted, no human
+- [x] **Beat 3** (live 12/8: single $5,550, waited, Sam Patel approved, MO 4000005 + reservation posted): TMH-1042 / P0A3F → gate **single**, $5,550 → approve as Sam Patel → MO posted
+- [ ] Optional: RYM-7802 / E-305 → **single** although cheap (no SOP covers it)
+- [x] (12/8: all 10 live workflows exported from n8n into `n8n/`, checked: no pinned data, no secrets, all credentials and workflow links set) Export WF3, WF5, WF6 back to `n8n/` once they work (rollback plan)
+
+**Polish found in the live test (12/8, small)**
+- [ ] Control Tower: hide the internal `fog_node` id and the `fog_node: fog-<site>` detail on the event hub consumer card (reads as "fog node" after we say there isn't one)
+- [ ] Control Tower: hide "reasons:" on the gate line when there are none
+- [ ] Assistant: remove the leftover E-221 fault chip and the "service lookup / fault manuals" wording (chat has no fault tool; faults come from the simulator), or give WF4 a read-only fault lookup tool (team call)
+- [ ] WF5: the E-305 summary says "a human should review" twice (cosmetic)
+
+**5. If there's time**
+- [ ] Optional, production path: $5 OpenAI credit → WF11 + `WF5_service_worker_vector.json` (vector search). Not needed for the demo
+- [ ] Vercel (steps under "Hosting" below); it can slip to 12/9, the app runs locally
+- [ ] One full run of the Demo Guide (all four beats), then Reset
+
+## Team meeting (12/9)
+- [ ] **Change 1: every repair waits for a human** (site visit: TMHNA wants a human in the loop, no AI parts ordering in SAP yet). Tip: show it live, run beat 2 as auto, flip the threshold, run it again. If yes: `update ops.gate_rules set auto_max_value = 0 where action in ('service_order_bundle','create_reservation');` in Supabase, send E-221 once (single, $735, approve as Sam), then Claude Code writes migration 005 + test and updates mocks, docs and the Demo Guide (about 1 h). Undo = 2500 / 1500
+- [ ] If change 1 is yes, beats 2 and 3 look alike (both single): consider swapping beat 3 for the E-305 "no SOP" case (the gate reacting to evidence, not price)
+- [ ] Graduation metric for the deck (illustrative, e.g. 50 routine repairs approved without an override, then raise the auto limit)
+- [ ] Confirm A1 (both Raymond plants build the 7500) from the 12/8 notes
+- [ ] Models sign-off: Sonnet 5.5 orchestrators, Haiku 5.5 workers, OpenAI text-embedding-3-small
+- [ ] Who drives the keyboard during judge free play, and whether judges get the demo password
+- [ ] Deck: WF1 is the event hub consumer, fog nodes phase 2 on the plant floor, ECC today / S/4 next with AS400 as peer, Bedrock + Azure OpenAI in production
+
+## Then (12/10 to 12/13)
+- [ ] Acceptance runs: every beat 3 times in a row after a reset (section below)
+- [ ] Tune thresholds and seed to site-visit input; re-run the tests after any seed change
+- [ ] Rehearse with the Demo Guide (12/13)
 
 ## Housekeeping and security
-- [x] Anthropic key and `agent_runtime` password: Will decided 12/7 not to rotate (keys stay as they are)
 - [ ] n8n: delete the 12/6 smoke-test workflow and the old "Postgres account 1" credential if it logs in as `postgres`
 - [ ] Ask the server admin to set `WEBHOOK_URL` (WF9 already rewrites resume URLs to the public address, so this is a nice-to-have)
 - [ ] Teammate access check: each teammate can log in to the Kelley n8n and see our workflows and credentials
@@ -51,13 +68,10 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 - [x] (already in WF4 prompt rule 6) Optional prompt tweak in WF4: write dates as "March 1, 2027", not 2027-03-01
 
 ## Decisions needed (team)
-- [x] Beat 2: routine faults auto-execute, expensive ones wait. Will decided 12/7 to build it this way; tell the team (switching to "always wait" is a gate threshold change)
-- [ ] Confirm assumptions A1 to A3 (SPEC.md section 14) at the 12/8 site visit, especially that both Raymond plants build the 7500
-- [ ] Models: proposed Sonnet 5.5 orchestrators, Haiku 5.5 workers, OpenAI text-embedding-3-small (pending team sign-off)
+- [ ] Beat 2: built to auto-execute (Will, 12/7); team decides 12/9 whether every repair waits instead (see Team meeting)
 - [ ] Approvals as its own route (built that way) vs. inside Control Tower (SPEC.md section 10). Update SPEC.md once agreed
 - [ ] Front-end owner
-- [ ] Judge free play: someone from the team at the keyboard to switch personas, or share the demo password with judges
-- [ ] SOPs: Codex expansion pass, then teammates review and approve before SOP ingestion
+- [x] SOPs (12/8): kept as they are (demo data); "DRAFT" labels changed to "Demo data", WF11 rebuilt. WF5 prompt rule added so on-site diagnosis steps don't make it answer "unknown"
 - [x] "IU account": resolved, n8n on Kelley's shared server
 - [x] Front-end hosting (12/7): static site on **Vercel** (replaces Render)
 - [x] SOP set (12/7): SOP-SVC-014 (beat 2), SOP-SVC-022 (beat 3), SOP-SVC-031 (search distractor); SOP-PRT-007 deleted
@@ -100,17 +114,25 @@ Assistant: no duplicate entries (found 12/7):
 - [ ] Beat 3 Toyota fault: in queue with evidence + reasons, workflow paused (gateway part worked live 12/7)
 - [ ] Calling `resume_url` without a valid approval writes nothing
 - [ ] Reset restores seed state (including capacity and finished stock); audit log keeps old sessions (worked live 12/7)
-- [ ] Every workflow's JSON exported to `n8n/`
+- [x] Every workflow's JSON exported to `n8n/` (12/8; WF11 and `WF5_service_worker_vector.json` are drafts, not live; re-export after any change in n8n)
 - [ ] Server and Supabase checked on demo morning
 
 ## Wrap-up (whole team)
-- [ ] Site visit (12/8): confirm A1 to A3, collect input for thresholds and capacity numbers
-- [ ] Tune thresholds and seed to site-visit input (12/8 to 12/13); re-run `tests/run_tests.sh` and update the expected outputs after any seed change
-- [ ] Rehearse (12/13)
+- [x] Site visit (12/8): done; follow-ups in Team meeting above
 - [ ] Freeze + backup video (12/14)
 - [ ] Demo morning: check the Kelley n8n server and Supabase are up (12/17)
 
 ---
+
+## Done 12/8
+- [x] Fault agents drafted: WF3, WF5, WF6, WF11 + `seed/sops/build_ingest_workflow.py`; WF3 node enabled in WF2's JSON. Checked locally as `agent_runtime`: queries, gate tiers (E-221 auto $735, P0A3F single $5,550, E-305 single), check steps against good and bad model answers
+- [x] WF4 + WF4b live test: clarifying question → 3 options → confirm → dual $640,000; confirming again (same chat and a fresh chat) refused, still 1 proposal (WF4b guard works)
+- [x] Front end: Retry without a duplicate bubble, option cards lock after an order, no double sends, chips hidden mid-chat, New chat in live mode, MO number after a service approval, favicon (test live)
+- [x] SOPs final (demo data): "DRAFT" → "Demo data"; WF5 rule so on-site diagnosis steps don't make it answer "unknown"; WF11 rebuilt
+- [x] Site-visit changes 2 to 5 applied (event hub consumer labels, `operator_id`, ECC/AS400 framing, Bedrock + Azure OpenAI hosting); change 1 left for the team
+- [x] Another agent's uncommitted change-1 attempt reverted (it broke the app on load); backup kept outside the repo
+- [x] Demo Guide drafted (Claude Docs): personas, flow diagram, run of show, recovery, practice checklist
+- [x] Anthropic key and `agent_runtime` password: Will decided not to rotate
 
 ## Done 12/7
 **Supabase**

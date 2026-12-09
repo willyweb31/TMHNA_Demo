@@ -119,7 +119,7 @@ export function formatActorFriendly(actorId) {
   if (actorId === 'fault_orchestrator' || actorId === 'agent_runtime/fault_orchestrator') return 'Diagnostics assistant'
   if (actorId === 'service_worker') return 'Service guide'
   if (actorId === 'parts_worker') return 'Parts lookup'
-  if (actorId === 'fog_node') return 'Edge normalizer'
+  if (actorId === 'fog_node') return 'Event hub consumer'
   if (actorId === 'event_router') return 'Event router'
   if (actorId === 'jidoka_gate') return 'Policy gate'
   if (actorId === 'agent_runtime') return 'Agent runtime'

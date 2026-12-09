@@ -4,12 +4,12 @@ title: Mast height encoder replacement (Raymond 7500)
 process: service
 fault_codes: [E-221]
 models: [7500-R45TT]
-status: DRAFT (placeholder until the team's SOP authors replace it)
+status: Demo data (invented for a class prototype)
 ---
 
 # SOP-SVC-014 Mast height encoder replacement
 
-**DRAFT** | Class prototype. Use this procedure for simulated service orders only.
+**Demo data** | Class prototype. Use this procedure for simulated service orders only.
 
 ## Applies to
 
@@ -47,4 +47,4 @@ The iWAREHOUSE event E-221 means the mast height encoder signal was lost. The di
 ## Labor standard
 
 - Standard labor: 2.0 hours
-- Priority: 2. The demo assumes floor-level picks only when height selection is disabled.
+- Priority: 2 (truck usable for floor-level picks only)

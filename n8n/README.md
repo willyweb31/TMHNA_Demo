@@ -7,7 +7,7 @@ download the workflow and overwrite its file here.
 |---|---|---|
 | `WF7_supply_planning.json` | WF7 Supply Planning worker. Tool called by WF4. **No LLM**: database call + a code step for the recommendation rule | Starter, 12/7 |
 | `WF9_s4_gateway.json` | WF9 S/4 gateway. Called with a `proposal_id`: evaluates the gate, auto-posts, or saves the resume URL and waits for approval. **No LLM**, runs as `s4_gateway` | Starter, 12/7 |
-| `WF1_fog_node.json` | WF1 Fog node. `POST /tmhna/telemetry/iwarehouse` and `/myinsights`: stores the raw payload, normalizes both vendor formats to one event, severity from the KG (drops info-level), logs a No LLM feed step, replies `{run_id, status}`, starts WF2. Runs as `agent_runtime`. No sign-in check: it's the machine entry point | Starter, 12/7 |
+| `WF1_fog_node.json` | WF1 Event hub consumer (file name kept from when it was called the fog node). `POST /tmhna/telemetry/iwarehouse` and `/myinsights`: stores the raw payload, normalizes both vendor formats to one event, severity from the KG (drops info-level), logs a No LLM feed step, replies `{run_id, status}`, starts WF2. Runs as `agent_runtime`. No sign-in check: it's the machine entry point | Starter, 12/7 |
 | `WF2_event_router.json` | WF2 Event router. Truck faults → marked routed, logged, then WF3 (node enabled 12/7; re-pick WF3 after import). No LLM, `agent_runtime` | Starter, 12/7 |
 | `WF4b_place_fleet_order.json` | WF4b Place fleet order. Tool for WF4: re-derives the confirmed option from `s4.promise_options`, sold_to from the user's profile, inserts the `create_sales_order` proposal, starts WF9 without waiting. No LLM, `agent_runtime` | Starter, 12/7 |
 | `WF10_reset.json` | WF10 Reset. `POST /tmhna/reset` (signed-in users): `ops.reset_demo()`; audit log kept. `s4_gateway` | Starter, 12/7 |
@@ -67,23 +67,20 @@ possibly re-add a node or two (see Troubleshooting).
 | WF4b Place fleet order | `agent_runtime` on 3 Postgres nodes | Start WF9 node: pick **TMHNA WF9 S4 gateway**, check Wait For Sub-Workflow Completion is **off**. Save, Publish |
 | WF10 Reset | `s4_gateway` on Reset demo | Verify Supabase sign-in already has the project URL and publishable key. Save, Publish |
 | WF2 Event router | `agent_runtime` on 5 Postgres nodes | Leave the WF3 node disabled. Save, Publish |
-| WF1 Fog node | `agent_runtime` on 4 Postgres nodes | Start WF2 node: pick **TMHNA WF2 Event router** (Wait For Sub-Workflow Completion **off**). Save, Publish |
+| WF1 Event hub consumer | `agent_runtime` on 4 Postgres nodes | Start WF2 node: pick **TMHNA WF2 Event router** (Wait For Sub-Workflow Completion **off**). Save, Publish |
 
 Test: Control Tower → Raymond fault (iWAREHOUSE) → the feed should show `fog_node: event_normalized → event_router: routed` and the event marked routed. RYM-5530 with E-118 should come back `ignored`. Reset demo should answer with a new demo session number.
 
-## 2d. Fault agents: WF11, WF5, WF6, WF3 (12/9; import in this order, each into a new, empty workflow)
-**New credentials (once):**
-- **OpenAI account** (OpenAI API): the embeddings key. Only used for `text-embedding-3-small`.
-- **TMHNA Supabase (service key)** (Supabase API): Host = `https://<project-ref>.supabase.co`, Service Role Secret = Supabase > Settings > API Keys > `service_role` (secret). n8n's vector store node needs it: `public.sop_documents` has RLS with no policy, so only the service key can read or write it. It lives in n8n credentials only, never in the frontend or the repo.
+## 2d. Fault agents: WF5, WF6, WF3 (import in this order, each into a new, empty workflow)
+**SOP text (once, in Supabase; no OpenAI key needed).** Decided 12/8: WF5 finds the SOP through the knowledge graph instead of a vector search.
+1. Supabase > SQL editor: run `migrations/004_sop_read_for_agents.sql` (lets `agent_runtime` read `public.sop_documents`; the browser still can't).
+2. Then run `seed/sops/sop_documents_load.sql` (the 3 SOPs, embedding left empty). After any SOP edit: `python3 seed/sops/build_ingest_workflow.py`, then run the load file again (it deletes first).
+3. Check: Table Editor > `sop_documents` shows 3 rows.
 
-**WF11 SOP ingestion** (after the team's SOP review)
-1. If any SOP changed: `python3 seed/sops/build_ingest_workflow.py` (rewrites `WF11_sop_ingest.json` from the .md files).
-2. Import. Credentials: Supabase on **Delete old SOP rows** and **Embed into public.sop_documents**; OpenAI on the embeddings node.
-3. **Execute workflow** once. Expect 3 rows: Supabase > Table editor > `sop_documents` (each row has `metadata.sop_id`, `fault_codes`, `models`).
-4. No need to publish it. Re-running is safe (it deletes first).
+**Optional, production path (not needed for the demo):** `WF11_sop_ingest.json` + `WF5_service_worker_vector.json` embed the SOPs with OpenAI and search them by similarity. Needs OpenAI credit, an OpenAI credential and a Supabase API credential with the `service_role` key.
 
 **WF5 Service worker**, then **WF6 Parts worker**
-1. Import. Credentials: **TMHNA agent_runtime** on the Postgres nodes, **Anthropic** on Claude Haiku 5.5; for WF5 also Supabase on **Search SOPs** and OpenAI on the embeddings node.
+1. Import `WF5_service_worker.json` (not the `_vector` one), then `WF6_parts_worker.json`. Credentials: **TMHNA agent_runtime** on the Postgres nodes, **Anthropic** on Claude Haiku 5.5. Nothing else.
 2. If `claude-haiku-5-5` is rejected, pick Haiku from the model list.
 3. Save and **publish** (a called workflow must be published before its caller).
 4. Test WF5 with test data on the trigger: `{"run_id":"","equipment":"RYM-7741","model":"7500-R45TT","fault_code":"E-221","fault_label":"E-221 Mast height encoder signal lost","component_label":"Mast height encoder (Raymond 7500)"}` → `status: "ok"`, `SOP-SVC-014`, part `RY-ENC-221`. Then the same with `"fault_code":"E-305","fault_label":"E-305 Hydraulic pressure low","component_label":"Mast hydraulic circuit (Raymond 7500)"` → `status: "unknown"` (no SOP covers it; that's the point).
@@ -98,7 +95,7 @@ Test: Control Tower → Raymond fault (iWAREHOUSE) → the feed should show `fog
 **WF2**: re-import `WF2_event_router.json` (WF3 node now enabled), pick **TMHNA WF3 Fault orchestrator** in **Start WF3 fault orchestrator**, re-set the credential, publish.
 
 **Test beats 2 and 3** (from the app's simulator, or the WF1 webhooks)
-- Raymond RYM-7741 / E-221 → feed shows fog node, router, Service worker, Parts worker, fault orchestrator, gate **auto** ($735), MO + reservation posted. Nobody clicks anything.
+- Raymond RYM-7741 / E-221 → feed shows event hub consumer, router, Service worker, Parts worker, fault orchestrator, gate **auto** ($735), MO + reservation posted. Nobody clicks anything. The event row's `normalized` includes `operator_id`.
 - Toyota TMH-1042 / P0A3F → gate **single** ($5,550 with the new motor; $3,650 if Haiku picks the reman unit, still single). Approve as Sam Patel → MO posted.
 - Optional: RYM-7802 / E-305 → **single** even though it's cheap, with reasons `workers_ok` and `sop_evidence` (the "uncertain" variant).
 - Expected tiers and values were checked against the real gate on a local copy of the schema (12/7).

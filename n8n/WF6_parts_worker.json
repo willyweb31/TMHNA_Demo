@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -21,12 +20,12 @@
           ]
         }
       },
-      "id": "a6db7a0b-79ad-486d-94a4-9e99f5f1fde8",
+      "id": "93d06e42-eeab-4855-a77b-c89d077a199d",
       "name": "When called by WF3",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        0,
+        -32,
         0
       ]
     },
@@ -38,32 +37,32 @@
           "queryReplacement": "={{ $json.equipment }},{{ $json.fault_code }},{{ $json.recommended_part || 'none' }}"
         }
       },
-      "id": "57e42bd2-5069-4ae1-9c11-f2b86e229e75",
+      "id": "766a8cd2-1031-419d-b5cd-fd17f9ce8eef",
       "name": "Find candidate parts (S/4 stock + KG)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        260,
+        224,
         0
       ],
+      "alwaysOutputData": true,
       "credentials": {
         "postgres": {
           "id": "xXQFY9L3dUkK2Lvl",
           "name": "TMHNA agent_runtime"
         }
-      },
-      "alwaysOutputData": true
+      }
     },
     {
       "parameters": {
         "jsCode": "// One list of candidate rows for the model, nearest stocked plant first.\nconst req = $('When called by WF3').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r.product);\nrows.sort((a, b) => (b.preferred - a.preferred) || ((a.dc_rank ?? 99) - (b.dc_rank ?? 99)));\nreturn [{ json: { req, candidates: rows } }];"
       },
-      "id": "e78cc1e6-85f5-4de7-9d35-a2b2e65f466e",
+      "id": "9f899f98-434a-4097-959e-e70b84473328",
       "name": "Collect candidates",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        520,
+        496,
         0
       ]
     },
@@ -72,12 +71,12 @@
         "promptType": "define",
         "text": "=You are the Parts worker for a forklift service team. Pick the part and stocking plant for one repair, using ONLY the candidate rows below (from S/4 stock and the knowledge graph). You never reserve anything; you only propose.\n\nTruck: {{ $json.req.equipment }}, fault {{ $json.req.fault_code }}\nPart named in the SOP (may be empty): {{ $json.req.recommended_part }}\n\nCandidate rows (JSON):\n{{ JSON.stringify($json.candidates, null, 1) }}\n\nRules:\n1. Only pick a row where fits_model is true and available is at least the quantity.\n2. Prefer the part named in the SOP, then preferred parts. Among plants, prefer dc_rank 1 (nearest), then the next rank.\n3. Quantity is 1 unless the SOP part line says otherwise.\n4. If no row qualifies, answer status \"unknown\". Never invent a part, plant or stock level.\n\nReply with ONE JSON object and nothing else:\n{\"status\": \"ok\" | \"unknown\", \"product\": \"...\", \"plant\": \"...\", \"storage_location\": \"...\", \"quantity\": 1, \"reason\": \"one sentence naming what you checked\"}"
       },
-      "id": "b3303914-4c41-4d76-9e8e-0585e3ab5c63",
+      "id": "8e8e1591-4be6-4355-a410-44ebe703733d",
       "name": "Pick part and plant (Haiku)",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.5,
       "position": [
-        780,
+        752,
         0
       ],
       "onError": "continueRegularOutput"
@@ -94,13 +93,13 @@
           "temperature": 0
         }
       },
-      "id": "46bffd2b-b79f-4839-8233-79f3932840e2",
+      "id": "bd3306e5-2f9c-470d-94a8-d6dd580360eb",
       "name": "Claude Haiku 5.5",
       "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
       "typeVersion": 1.3,
       "position": [
-        780,
-        220
+        752,
+        224
       ],
       "credentials": {
         "anthropicApi": {
@@ -113,12 +112,12 @@
       "parameters": {
         "jsCode": "function parseModelJson(text) {\n  const s = String(text ?? '');\n  const a = s.indexOf('{'), b = s.lastIndexOf('}');\n  if (a < 0 || b <= a) return null;\n  try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }\n}\n\n// The pick must match a real candidate row that fits the truck and has the stock. Anything else\n// becomes \"unknown\", which the gate treats as \"a human must look\" (workers_ok check).\nconst { req, candidates } = $('Collect candidates').first().json;\nconst raw = $input.first().json;\nconst ans = parseModelJson(raw.text);\nlet status = 'unknown', why = '', row = null, qty = 0;\nif (raw.error || !ans) {\n  status = 'error';\n  why = raw.error ? `model call failed: ${raw.error.message ?? raw.error}` : 'model reply was not valid JSON';\n} else if (ans.status !== 'ok') {\n  why = ans.reason || 'model said unknown';\n} else {\n  qty = Number.isInteger(ans.quantity) && ans.quantity > 0 ? ans.quantity : 0;\n  row = candidates.find(c => c.product === ans.product && c.plant === ans.plant);\n  if (!row) why = `${ans.product} at ${ans.plant} is not a candidate row`;\n  else if (!row.fits_model) why = `${row.product} does not fit ${row.truck_model}`;\n  else if (!qty) why = 'quantity missing or not a positive whole number';\n  else if (row.available < qty) why = `only ${row.available} free at ${row.plant}`;\n  else { status = 'ok'; why = ans.reason || ''; }\n}\nconst ok = status === 'ok';\nreturn [{ json: {\n  agent: 'parts',\n  status,\n  proposed_action: { type: 'none', fields: ok ? {\n    product: row.product, plant: row.plant, storage_location: row.storage_location || 'DC01', quantity: qty,\n  } : {} },\n  evidence: ok ? [\n    { source: 's4_stock', ref: `s4.stock ${row.product} @ ${row.plant}/${row.storage_location || 'DC01'}`,\n      excerpt: `${row.available} free; ${row.dc_rank ? `nearest DC rank ${row.dc_rank} (${row.miles} mi)` : 'not a ranked DC for this truck'}` },\n    { source: 'kg', ref: `FITS mat:${row.product} -> model:${row.truck_model}`, excerpt: row.description },\n  ] : [],\n  cost_estimate_usd: ok ? Math.round(row.standard_price * qty * 100) / 100 : 0,\n  summary: ok\n    ? `${qty} x ${row.product} from ${row.plant} (${row.available} free, fits ${row.truck_model})`\n    : `No part proposed for ${req.fault_code} on ${req.equipment} (${why})`,\n  reason: why,\n  candidates_checked: candidates.length,\n}}];"
       },
-      "id": "a240e45f-8396-4741-baec-b042635d2cbf",
+      "id": "6d6a0161-291d-4970-ab58-c9497c8ce5a7",
       "name": "Check pick against S/4 data",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1040,
+        1008,
         0
       ]
     },
@@ -126,18 +125,17 @@
       "parameters": {
         "jsCode": "// Feed row for the Control Tower.\nconst r = $input.first().json;\nconst req = $('When called by WF3').first().json;\nreturn [{ json: {\n  run_id: req.run_id || '00000000-0000-4000-8000-000000000000',\n  agent: 'parts_worker',\n  model: 'claude-haiku-5-5',\n  input: JSON.stringify(req),\n  output: JSON.stringify(r),\n}}];"
       },
-      "id": "8b34d286-623b-4104-95ad-a08f0d0fd0a4",
+      "id": "c750ca89-8568-40b7-91d1-c25647a5795d",
       "name": "Shape log row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1300,
+        1264,
         0
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -151,17 +149,132 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "agent",
+              "displayName": "agent",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output",
+              "displayName": "output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latency_ms",
+              "displayName": "latency_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input_tokens",
+              "displayName": "input_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output_tokens",
+              "displayName": "output_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "9050f894-8ad7-4214-b3d3-2248354e8364",
+      "id": "e4965cd0-b97e-4f35-89f3-1f68a1838dcb",
       "name": "Log to ops.agent_runs",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1560,
+        1536,
         0
       ],
       "credentials": {
@@ -175,16 +288,17 @@
       "parameters": {
         "jsCode": "// The last node's output is what WF3 receives.\nreturn $('Check pick against S/4 data').all();"
       },
-      "id": "80ef619a-5f30-488b-8cf5-54659462b075",
+      "id": "1776b58c-07cc-4bb9-9236-c9d284c3f72f",
       "name": "Return result to WF3",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1820,
+        1792,
         0
       ]
     }
   ],
+  "pinData": {},
   "connections": {
     "When called by WF3": {
       "main": [
@@ -275,8 +389,16 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "pinData": {}
+  "versionId": "b915b987-c62c-4e9d-9c88-273664cc6793",
+  "meta": {
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "53Z6Bf9gVT1XkTyK",
+  "tags": []
 }

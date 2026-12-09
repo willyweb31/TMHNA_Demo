@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -25,7 +24,7 @@
           ]
         }
       },
-      "id": "05cff7dc-2226-4188-b1de-5d61b9e97226",
+      "id": "4f2ef69f-a712-46ac-b025-f7a6e1841c1e",
       "name": "When called by WF4",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
@@ -42,7 +41,7 @@
           "queryReplacement": "={{ $json.model }},{{ $json.quantity }},{{ $json.region }},{{ $json.need_by }}"
         }
       },
-      "id": "7290431b-5dbd-4431-a857-2574b01935a8",
+      "id": "bef95ff7-70f3-4da0-8693-31510012498e",
       "name": "Get delivery options (s4.promise_options)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
@@ -50,13 +49,19 @@
         240,
         0
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
         "jsCode": "// Deterministic rule (SPEC.md section 9): recommend the earliest option that meets the\n// need-by date, otherwise the earliest overall. Options arrive sorted by date from\n// s4.promise_options. No model is involved, so this step can't invent a date.\nconst req = $('When called by WF4').first().json;\nconst options = $input.all().map(i => i.json).filter(o => o.option_no != null);\nconst rec = options.find(o => o.meets_need_by === true) ?? options[0] ?? null;\n\nconst summary = options.length\n  ? `s4.promise_options: ${options.length} option(s), recommends option ${rec.option_no} ` +\n    `(${rec.confirmed_date}, ${rec.meets_need_by ? 'meets' : 'misses'} need-by)`\n  : `s4.promise_options: no options for ${req.quantity} x ${req.model} to ${req.region}`;\n\nreturn [{ json: {\n  agent: 'supply_planning',\n  status: options.length ? 'ok' : 'unknown',\n  proposed_action: { type: 'none', fields: {} },\n  recommendation: rec && {\n    option_no: rec.option_no,\n    reason: rec.meets_need_by\n      ? 'Earliest option that meets the need-by date'\n      : 'No option meets the need-by date; this is the earliest overall',\n  },\n  options,\n  evidence: options.map(o => ({\n    source: 'capacity',\n    ref: `s4.promise_options option ${o.option_no} of ${options.length}`,\n    excerpt: `confirmed ${o.confirmed_date}, ${o.meets_need_by ? 'meets' : 'misses'} need-by`,\n  })),\n  cost_estimate_usd: 0,\n  summary,\n  request: req,\n}}];"
       },
-      "id": "d87e3c20-6057-4958-b14b-f46ee0a2554d",
+      "id": "f9fec447-44d9-45a2-8c2d-45bf8ad2eff7",
       "name": "Apply recommendation rule (no LLM)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -69,7 +74,7 @@
       "parameters": {
         "jsCode": "// One row for ops.agent_runs, so the Control Tower feed shows this step (tagged No LLM).\n// run_id comes from WF4. The fallback id is only for running WF7 by hand while testing.\nconst r = $input.first().json;\nreturn [{ json: {\n  run_id: r.request.run_id || '00000000-0000-4000-8000-000000000000',\n  agent: 'supply_planning_worker',\n  model: 'none (deterministic)',\n  input: JSON.stringify(r.request),\n  output: JSON.stringify({ summary: r.summary, status: r.status,\n                           recommendation: r.recommendation, options: r.options,\n                           evidence: r.evidence }),\n}}];"
       },
-      "id": "88fe651b-c4d6-4a99-9c7a-83ad2c71721f",
+      "id": "baf9fb8f-2497-488b-b0e8-9cc384df07da",
       "name": "Shape log row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -80,7 +85,6 @@
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -94,25 +98,146 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "agent",
+              "displayName": "agent",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input",
+              "displayName": "input",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output",
+              "displayName": "output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latency_ms",
+              "displayName": "latency_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "input_tokens",
+              "displayName": "input_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "output_tokens",
+              "displayName": "output_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "4a87de5d-2507-4225-ab0d-3abc9eb09dd9",
+      "id": "0e00769b-bbd2-4b81-83e4-eaee538b43df",
       "name": "Log to ops.agent_runs",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
         960,
         0
-      ]
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
         "jsCode": "// The last node's output is what WF4's agent receives as the tool result.\nreturn $('Apply recommendation rule (no LLM)').all();"
       },
-      "id": "b0b5f829-3a55-4e32-bbb6-7af49b398a13",
+      "id": "817a4681-4493-476a-a095-adbdbb739dac",
       "name": "Return result to WF4",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -122,6 +247,7 @@
       ]
     }
   ],
+  "pinData": {},
   "connections": {
     "When called by WF4": {
       "main": [
@@ -179,8 +305,16 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "pinData": {}
+  "versionId": "9fa3a4d5-127f-4f2c-ba2a-7616af54e7f4",
+  "meta": {
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "ZOcPj7hzEYMcszUv",
+  "tags": []
 }

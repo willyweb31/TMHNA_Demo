@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -32,13 +31,13 @@
           ]
         }
       },
-      "id": "8677f169-5a8a-464e-8f17-3ef421916d59",
+      "id": "f7b84594-0c8a-4b91-9a4f-1c33265354cc",
       "name": "When called by WF4",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        0,
-        0
+        1888,
+        400
       ]
     },
     {
@@ -49,32 +48,37 @@
           "queryReplacement": "={{ $json.model }},{{ $json.quantity }},{{ $json.region }},{{ $json.need_by }},{{ $json.option_no }},{{ $json.user_id }}"
         }
       },
-      "id": "6d282341-0110-4d9f-b260-51b1494c9c38",
+      "id": "c8fe153f-46f4-4804-a899-87b7eeda3ce1",
       "name": "Re-derive the chosen option",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        240,
-        0
+        2128,
+        400
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
         "jsCode": "// One create_sales_order proposal (SPEC.md section 7). Gate-owned columns (tier, value,\n// checks, status) are left out: a database trigger blanks them anyway.\nconst req = $('When called by WF4').first().json;\nconst opt = $input.first().json;\nif (!req.run_id || !req.user_id) {\n  throw new Error('Missing run_id or user_id from WF4; nothing was submitted.');\n}\nif (!opt.option_no) {\n  throw new Error(`Option ${req.option_no} is no longer available for ${req.quantity} x ${req.model} to ${req.region}. ` +\n                  'Nothing was submitted. Check delivery options again.');\n}\nif (opt.duplicate_of) {\n  throw new Error('This order was already submitted and is waiting for approval. ' +\n                  'Nothing new was submitted. Tell the dealer it is already in the approval queue.');\n}\nif (!opt.sold_to) {\n  throw new Error('This user has no dealer account (ops.profiles.business_partner), so no order was submitted.');\n}\nreturn [{ json: {\n  run_id: req.run_id,\n  origin: 'human',\n  action: 'create_sales_order',\n  payload: JSON.stringify({\n    sold_to: opt.sold_to,\n    ship_to_region: String(req.region).toUpperCase(),\n    requested_delivery_date: req.need_by,\n    lines: opt.lines,\n  }),\n  worker_statuses: JSON.stringify({ supply_planning: 'ok' }),\n  evidence: JSON.stringify([{\n    source: 'capacity',\n    ref: `s4.promise_options option ${opt.option_no}`,\n    excerpt: `confirmed ${opt.confirmed_date}, ${opt.meets_need_by ? 'meets' : 'misses'} need-by ${req.need_by}`,\n  }]),\n  proposed_by: 'chat_orchestrator',\n  requested_by: req.user_id,\n}}];"
       },
-      "id": "4cd5e0d2-0ff6-4a4a-9dbc-55753e90dcca",
+      "id": "b1d48c1c-fc8f-4a78-96ca-fa1296baa54c",
       "name": "Build proposal row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        480,
-        0
+        2368,
+        400
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -88,27 +92,268 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "origin",
+              "displayName": "origin",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "final_payload",
+              "displayName": "final_payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "worker_statuses",
+              "displayName": "worker_statuses",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "evidence",
+              "displayName": "evidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "agent_cost_estimate_usd",
+              "displayName": "agent_cost_estimate_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "proposed_by",
+              "displayName": "proposed_by",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "requested_by",
+              "displayName": "requested_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "est_value",
+              "displayName": "est_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "checks",
+              "displayName": "checks",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gate_tier",
+              "displayName": "gate_tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gate_reasons",
+              "displayName": "gate_reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "array",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "resume_url",
+              "displayName": "resume_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "s4_document",
+              "displayName": "s4_document",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "decided_at",
+              "displayName": "decided_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "71fc7929-5524-4e0a-a9f7-f83c76871f14",
+      "id": "e5c433db-208e-4b78-a9ca-565ae039fbbb",
       "name": "Insert proposal (ops.proposed_transactions)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        720,
-        0
-      ]
+        2608,
+        400
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
+          "value": "wUZ8WiySQzHn9bth",
           "mode": "list",
-          "value": "",
+          "cachedResultUrl": "/workflow/wUZ8WiySQzHn9bth",
           "cachedResultName": "TMHNA WF9 S4 gateway"
         },
         "workflowInputs": {
@@ -116,7 +361,9 @@
           "value": {
             "proposal_id": "={{ $json.id }}"
           },
-          "matchingColumns": [],
+          "matchingColumns": [
+            "proposal_id"
+          ],
           "schema": [
             {
               "id": "proposal_id",
@@ -132,36 +379,34 @@
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
-        "mode": "once",
         "options": {
           "waitForSubWorkflow": false
         }
       },
-      "id": "59ae90c6-030e-4b4a-b70d-cf55ad422d39",
+      "id": "b416d4e0-1487-4ef7-a561-b212c0054f64",
       "name": "Start WF9 gateway (don't wait)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        960,
-        0
+        2848,
+        400
       ]
     },
     {
       "parameters": {
         "jsCode": "// Feed row for the Control Tower: what was proposed, with no tier (the gate decides that).\nconst p = $('Insert proposal (ops.proposed_transactions)').first().json;\nconst opt = $('Re-derive the chosen option').first().json;\nreturn [{ json: {\n  run_id: p.run_id,\n  agent: 'order_placement',\n  model: 'none (deterministic)',\n  input: JSON.stringify($('When called by WF4').first().json),\n  output: JSON.stringify({\n    summary: `Proposed sales order: option ${opt.option_no}, ${opt.total_qty} trucks, confirmed ${opt.confirmed_date}; sent to the gate`,\n    proposal_id: p.id,\n  }),\n}}];"
       },
-      "id": "b389eb00-a6ee-4124-ae4b-244cef9ceec5",
+      "id": "923add3e-33c0-4899-b977-55960e845ab1",
       "name": "Shape log row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1200,
-        0
+        3088,
+        400
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -176,33 +421,42 @@
           "mappingMode": "autoMapInputData",
           "value": {},
           "matchingColumns": [],
-          "schema": []
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "eeada72f-4615-4895-b73f-0ac6002ca49d",
+      "id": "8a5897ee-1469-4ca7-bad7-c413387e39ec",
       "name": "Log to ops.agent_runs",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1440,
-        0
-      ]
+        3328,
+        400
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
         "jsCode": "// What the chat agent learns. It must not state the approval tier or price: the gate\n// computes those, and the Order panel shows them live from the database.\nconst p = $('Insert proposal (ops.proposed_transactions)').first().json;\nconst opt = $('Re-derive the chosen option').first().json;\nreturn [{ json: {\n  status: 'submitted',\n  proposal_id: p.id,\n  option_no: opt.option_no,\n  total_qty: opt.total_qty,\n  confirmed_date: opt.confirmed_date,\n  note: 'Submitted to the approval gate. Do not state the approval tier or price; the order panel shows them.',\n}}];"
       },
-      "id": "4484e4ea-1d14-4d63-91f8-2bad69daa46a",
+      "id": "86bb2bd9-2964-4103-abbf-c896b31ac786",
       "name": "Return result to WF4",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1680,
-        0
+        3568,
+        400
       ]
     }
   ],
+  "pinData": {},
   "connections": {
     "When called by WF4": {
       "main": [
@@ -282,8 +536,16 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "pinData": {}
+  "versionId": "1a82c969-971a-4a53-ae4b-64c331f22c12",
+  "meta": {
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "ey9mu4tKqdihOf5E",
+  "tags": []
 }

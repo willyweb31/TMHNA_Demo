@@ -37,7 +37,7 @@
 --           and tries to approve it -> refused (requester cannot approve).
 --   Uncertain variant: E-305 on a Raymond truck has no SOP (no COVERED_BY edge), so the
 --           sop_evidence check fails and even a cheap bundle waits for a human.
---   Triage variant: E-118 and U0100 are severity "info"; the fog node drops them.
+--   Triage variant: E-118 and U0100 are severity "info"; the event hub consumer (WF1) drops them.
 --   Bin-low and purchase-requisition data from v0.2 is kept (harmless); those beats are cut.
 -- =====================================================================
 
@@ -229,7 +229,7 @@ select kg.sync_from_s4();
 -- =====================================================================
 -- kg: engineering knowledge S/4 does not hold (hand-authored)
 -- =====================================================================
--- Fault codes. props.severity is what the fog node triages on.
+-- Fault codes. props.severity is what WF1 triages on.
 insert into kg.nodes (id, node_type, label, props) values
   ('fault:E-221', 'fault_code', 'E-221 Mast height encoder signal lost',
      '{"brand":"Raymond","source":"iWAREHOUSE","severity":"warning"}'),

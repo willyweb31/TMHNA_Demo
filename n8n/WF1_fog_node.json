@@ -10,13 +10,13 @@
           "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
         }
       },
-      "id": "cacaa2f9-6300-4a9a-9527-cab69d410311",
+      "id": "3c0b3b19-3330-4865-9fa5-cc40a4456b34",
       "name": "iWAREHOUSE webhook (Raymond)",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        0,
-        -120
+        2640,
+        480
       ],
       "webhookId": "7a3ac5a8-81de-459e-9d97-89b45cef7a7b"
     },
@@ -29,13 +29,13 @@
           "allowedOrigins": "http://localhost:5173,http://127.0.0.1:5173"
         }
       },
-      "id": "c8c74c16-d53f-4aa7-8f46-ba071e9181ef",
+      "id": "2632c6e9-0d7e-43c6-bcdf-10c98545c0cd",
       "name": "MyInsights webhook (Toyota)",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        0,
-        120
+        2640,
+        720
       ],
       "webhookId": "10d430b4-1a08-45ae-93f8-0dd0ce0697e9"
     },
@@ -43,31 +43,30 @@
       "parameters": {
         "jsCode": "// Remember which telematics system sent this; the raw body is stored exactly as received.\nreturn [{ json: { source_system: 'iWAREHOUSE', payload: JSON.stringify($json.body ?? {}) } }];"
       },
-      "id": "9c29565c-ef02-461b-8597-5a215dbee8c9",
+      "id": "a257db81-6499-4109-8fd8-bc7eac69db5a",
       "name": "Tag iWAREHOUSE",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
-        -120
+        2864,
+        480
       ]
     },
     {
       "parameters": {
         "jsCode": "// Remember which telematics system sent this; the raw body is stored exactly as received.\nreturn [{ json: { source_system: 'MyInsights', payload: JSON.stringify($json.body ?? {}) } }];"
       },
-      "id": "05c290fc-eeaa-497f-84b2-79bc58ce891e",
+      "id": "97de8f50-c544-49e1-8b17-ea30b6cdb362",
       "name": "Tag MyInsights",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
-        120
+        2864,
+        720
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -82,30 +81,38 @@
           "mappingMode": "autoMapInputData",
           "value": {},
           "matchingColumns": [],
-          "schema": []
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "603740f0-548d-4c5e-ac71-5f81715e65a2",
+      "id": "5ccd4622-ec27-4cb6-9d6b-3ab1f556dfdd",
       "name": "Store raw payload (ops.telemetry_raw)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        440,
-        0
-      ]
+        3088,
+        608
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
-        "jsCode": "// Fog node: map both vendor formats to ONE event shape (SPEC.md section 7). No LLM.\n//   iWAREHOUSE (Raymond): truckSerial, eventCode, eventTime (ISO), hourMeter, siteId\n//   MyInsights (Toyota):  serialNumber, dtc, timestamp (epoch seconds), hours, location{site, zone}\nconst raw = $input.first().json;               // the stored ops.telemetry_raw row\nconst p = typeof raw.payload === 'string' ? JSON.parse(raw.payload) : raw.payload;\nconst iw = raw.source_system === 'iWAREHOUSE';\nconst ev = iw\n  ? { equipment: p.truckSerial, fault_code: p.eventCode, event_time: p.eventTime,\n      hour_meter: p.hourMeter, site: p.siteId, zone: null }\n  : { equipment: p.serialNumber, fault_code: p.dtc,\n      event_time: p.timestamp ? new Date(p.timestamp * 1000).toISOString() : null,\n      hour_meter: p.hours, site: p.location?.site, zone: p.location?.zone ?? null };\nif (!ev.equipment || !ev.fault_code) {\n  throw new Error(`${raw.source_system} payload is missing the truck serial or fault code`);\n}\nreturn [{ json: { raw_id: raw.id, source_system: raw.source_system, ...ev,\n                  fault_code: String(ev.fault_code).toUpperCase() } }];"
+        "jsCode": "// Fog node: map both vendor formats to ONE event shape (SPEC.md section 7). No LLM.\n// Output is the canonical truck model (truck, event, hours, fault, operator), the shape that\n// survives the planned merge of the two telematics platforms.\n//   iWAREHOUSE (Raymond): truckSerial, eventCode, eventTime (ISO), hourMeter, siteId, operatorId?\n//   MyInsights (Toyota):  serialNumber, dtc, timestamp (epoch seconds), hours, location{site, zone}, operator{badge}?\nconst raw = $input.first().json;               // the stored ops.telemetry_raw row\nconst p = typeof raw.payload === 'string' ? JSON.parse(raw.payload) : raw.payload;\nconst iw = raw.source_system === 'iWAREHOUSE';\nconst ev = iw\n  ? { equipment: p.truckSerial, fault_code: p.eventCode, event_time: p.eventTime,\n      hour_meter: p.hourMeter, site: p.siteId, zone: null,\n      operator_id: p.operatorId ?? null }\n  : { equipment: p.serialNumber, fault_code: p.dtc,\n      event_time: p.timestamp ? new Date(p.timestamp * 1000).toISOString() : null,\n      hour_meter: p.hours, site: p.location?.site, zone: p.location?.zone ?? null,\n      operator_id: p.operator?.badge ?? null };\nif (!ev.equipment || !ev.fault_code) {\n  throw new Error(`${raw.source_system} payload is missing the truck serial or fault code`);\n}\nreturn [{ json: { raw_id: raw.id, source_system: raw.source_system, ...ev,\n                  fault_code: String(ev.fault_code).toUpperCase() } }];"
       },
-      "id": "bdbb062e-1f4b-4b4c-a469-0d4ff366e882",
+      "id": "05d21110-c418-4816-ac0b-42b1a0e65073",
       "name": "Normalize to one event shape",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        660,
-        0
+        3296,
+        608
       ]
     },
     {
@@ -116,32 +123,37 @@
           "queryReplacement": "={{ $json.fault_code }}"
         }
       },
-      "id": "2d23414b-919d-429d-8e1f-f5f2ff7ddbff",
+      "id": "bda00958-06d8-4bf2-82be-5edf73db8ee8",
       "name": "Triage severity (KG)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        880,
-        0
+        3520,
+        608
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
-        "jsCode": "// One ops.events row. Info-level faults are kept for the record but marked 'ignored',\n// so only actionable faults reach the cloud path (SPEC.md section 7).\nconst n = $('Normalize to one event shape').first().json;\nconst t = $input.first().json;\nreturn [{ json: {\n  raw_id: n.raw_id,\n  source_system: n.source_system,\n  event_type: 'truck_fault',\n  equipment: n.equipment,\n  fault_code: n.fault_code,\n  severity: t.severity,\n  fog_node: `fog-${n.site ?? 'unknown'}`,\n  normalized: JSON.stringify({ event_time: n.event_time, hour_meter: n.hour_meter, site: n.site,\n                               zone: n.zone, known_fault: t.known_fault }),\n  status: t.severity === 'info' ? 'ignored' : 'received',\n}}];"
+        "jsCode": "// One ops.events row. Info-level faults are kept for the record but marked 'ignored',\n// so only actionable faults reach the cloud path (SPEC.md section 7).\nconst n = $('Normalize to one event shape').first().json;\nconst t = $input.first().json;\nreturn [{ json: {\n  raw_id: n.raw_id,\n  source_system: n.source_system,\n  event_type: 'truck_fault',\n  equipment: n.equipment,\n  fault_code: n.fault_code,\n  severity: t.severity,\n  fog_node: `fog-${n.site ?? 'unknown'}`,\n  normalized: JSON.stringify({ event_time: n.event_time, hour_meter: n.hour_meter, site: n.site,\n                               zone: n.zone, operator_id: n.operator_id, known_fault: t.known_fault }),\n  status: t.severity === 'info' ? 'ignored' : 'received',\n}}];"
       },
-      "id": "5158b669-89cd-4eba-96e5-c44f38418157",
+      "id": "d6d01e6e-3bbb-4ed6-a6c5-7be8039ddf2d",
       "name": "Shape event row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
-        0
+        3744,
+        608
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -155,36 +167,166 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "raw_id",
+              "displayName": "raw_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source_system",
+              "displayName": "source_system",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "event_type",
+              "displayName": "event_type",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "equipment",
+              "displayName": "equipment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "fault_code",
+              "displayName": "fault_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "fog_node",
+              "displayName": "fog_node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "normalized",
+              "displayName": "normalized",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "cfe7f0e9-d7d1-471b-ab4b-d7f8bf0dd048",
+      "id": "f553a7f3-9d2e-4620-acf6-34e31c66ea28",
       "name": "Create event (ops.events)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1320,
-        0
-      ]
+        3968,
+        608
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
         "jsCode": "// Feed row for the Control Tower (tagged No LLM). The event id is this run's run_id.\nconst e = $input.first().json;\nreturn [{ json: {\n  actor_type: 'system',\n  actor_id: 'fog_node',\n  action: e.status === 'ignored' ? 'event_ignored' : 'event_normalized',\n  object_type: 'event',\n  object_id: e.id,\n  run_id: e.id,\n  detail: JSON.stringify({ source: e.source_system, equipment: e.equipment, fault_code: e.fault_code,\n                           severity: e.severity, fog_node: e.fog_node,\n                           ...(e.status === 'ignored' ? { reason: 'info-level fault, dropped at the edge' } : {}) }),\n}}];"
       },
-      "id": "d6fc9483-2743-4293-a18e-3296620079a9",
+      "id": "2a209ab7-8112-43ff-b347-3fdaab76bd86",
       "name": "Shape audit row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1540,
-        0
+        4176,
+        608
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -198,19 +340,130 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "actor_type",
+              "displayName": "actor_type",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "actor_id",
+              "displayName": "actor_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "object_type",
+              "displayName": "object_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "object_id",
+              "displayName": "object_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "c0103929-f76e-4c84-a292-3e4008fa525e",
+      "id": "2246095d-715c-4d8d-a7de-a81b11ef7c2a",
       "name": "Log fog step (ops.audit_log)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1760,
-        0
-      ]
+        4400,
+        608
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
@@ -218,13 +471,13 @@
         "responseBody": "={{ JSON.stringify({ run_id: $('Create event (ops.events)').first().json.id, status: $('Create event (ops.events)').first().json.status === 'ignored' ? 'ignored' : 'accepted' }) }}",
         "options": {}
       },
-      "id": "aaaeec92-98db-40a5-9cec-9cba84db4b96",
+      "id": "20b0fa90-ebb3-489b-832a-7e68d95854b5",
       "name": "Reply to sender",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1980,
-        0
+        4624,
+        608
       ]
     },
     {
@@ -251,22 +504,22 @@
         },
         "options": {}
       },
-      "id": "65b4e48f-ab84-4ac0-bf5e-170b42f1ae4c",
+      "id": "caa77956-2f4b-45d9-9dcb-65a62c6db2e3",
       "name": "Actionable?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2200,
-        0
+        4848,
+        608
       ]
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
+          "value": "kzyzedKqmXCZlHzT",
           "mode": "list",
-          "value": "",
+          "cachedResultUrl": "/workflow/kzyzedKqmXCZlHzT",
           "cachedResultName": "TMHNA WF2 Event router"
         },
         "workflowInputs": {
@@ -274,7 +527,9 @@
           "value": {
             "event_id": "={{ $('Create event (ops.events)').first().json.id }}"
           },
-          "matchingColumns": [],
+          "matchingColumns": [
+            "event_id"
+          ],
           "schema": [
             {
               "id": "event_id",
@@ -290,21 +545,21 @@
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
-        "mode": "once",
         "options": {
           "waitForSubWorkflow": false
         }
       },
-      "id": "d8ee0287-9a8d-4eca-b7c4-2db1508f3d91",
+      "id": "a28dc01f-acda-4cd2-9c71-708367f8326c",
       "name": "Start WF2 router (don't wait)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        2420,
-        -80
+        5056,
+        528
       ]
     }
   ],
+  "pinData": {},
   "connections": {
     "iWAREHOUSE webhook (Raymond)": {
       "main": [
@@ -446,13 +701,20 @@
             "type": "main",
             "index": 0
           }
-        ],
-        []
+        ]
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "pinData": {}
+  "versionId": "526a983f-1081-43de-bf84-8e56702d88ba",
+  "meta": {
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "KH2YUZE8aAE0moUa",
+  "tags": []
 }

@@ -3,7 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "inputSource": "workflowInputs",
         "workflowInputs": {
           "values": [
             {
@@ -12,13 +11,13 @@
           ]
         }
       },
-      "id": "7ff83040-ada0-4675-96bc-6aebb9dfcb13",
+      "id": "1488f1fa-e392-4396-9caf-f784914b708f",
       "name": "When called by WF1 (event_id)",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
         0,
-        0
+        96
       ]
     },
     {
@@ -29,14 +28,20 @@
           "queryReplacement": "={{ $json.event_id }}"
         }
       },
-      "id": "81dbc445-5a6e-4332-a713-1038da1742ea",
+      "id": "24b2c193-792c-41dc-b9be-46684b6e56f3",
       "name": "Read event",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        220,
-        0
-      ]
+        224,
+        96
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
@@ -62,13 +67,13 @@
         },
         "options": {}
       },
-      "id": "f4d7e540-7b59-4faa-9121-1a56a9e490b8",
+      "id": "ddd7821a-137b-4dae-b8b1-8028bbd30e32",
       "name": "Truck fault?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        440,
-        0
+        448,
+        96
       ]
     },
     {
@@ -79,32 +84,37 @@
           "queryReplacement": "={{ $('Read event').first().json.event_id }}"
         }
       },
-      "id": "d799fb64-bf73-4258-ae37-0ed7e751ea1d",
+      "id": "ccb87c74-c84c-4b11-8feb-6550c1c5da87",
       "name": "Mark event routed",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        660,
-        -100
+        656,
+        0
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
         "jsCode": "// Router step for the feed: deterministic Switch, no LLM (SPEC.md section 3).\nconst e = $('Read event').first().json;\nreturn [{ json: {\n  actor_type: 'system', actor_id: 'event_router', action: 'routed',\n  object_type: 'event', object_id: e.event_id, run_id: e.event_id,\n  detail: JSON.stringify({ event_type: e.event_type, equipment: e.equipment, fault_code: e.fault_code, to: 'fault_orchestrator', llm: false }),\n}}];"
       },
-      "id": "c647e021-d779-40e8-beab-a2dcb16a3dd7",
+      "id": "bd278b14-bd9f-4a3f-92db-ceb2f9241634",
       "name": "Shape routed audit row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         880,
-        -100
+        0
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -118,27 +128,138 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "actor_type",
+              "displayName": "actor_type",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "actor_id",
+              "displayName": "actor_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "object_type",
+              "displayName": "object_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "object_id",
+              "displayName": "object_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "862274ef-dcbc-4c33-b56a-024bab6f6b69",
+      "id": "c252a8be-3032-4ae2-8c7d-b52e9415a8b6",
       "name": "Log routing (ops.audit_log)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1100,
-        -100
-      ]
+        1104,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
-        "source": "database",
         "workflowId": {
           "__rl": true,
+          "value": "zUXl21iVIIMaCnxx",
           "mode": "list",
-          "value": "",
+          "cachedResultUrl": "/workflow/zUXl21iVIIMaCnxx",
           "cachedResultName": "TMHNA WF3 Fault orchestrator"
         },
         "workflowInputs": {
@@ -146,7 +267,9 @@
           "value": {
             "event_id": "={{ $('Read event').first().json.event_id }}"
           },
-          "matchingColumns": [],
+          "matchingColumns": [
+            "event_id"
+          ],
           "schema": [
             {
               "id": "event_id",
@@ -162,18 +285,17 @@
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
-        "mode": "once",
         "options": {
           "waitForSubWorkflow": false
         }
       },
-      "id": "2da9811b-ccb4-463e-8176-1d15a4603759",
-      "name": "Start WF3 fault orchestrator",
+      "id": "1d890f56-dd89-41f0-a513-ffe75fde4a80",
+      "name": "Start WF3 fault orchestrator (enable when WF3 exists)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        1320,
-        -100
+        1328,
+        0
       ]
     },
     {
@@ -184,32 +306,37 @@
           "queryReplacement": "={{ $('Read event').first().json.event_id }}"
         }
       },
-      "id": "629fbd2e-6680-4fb6-8a36-ab5046a66f27",
+      "id": "ae4e7351-e545-4022-b13a-52e7da21917e",
       "name": "Mark event ignored (no route)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        660,
-        120
+        656,
+        224
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     },
     {
       "parameters": {
         "jsCode": "// Router step for the feed: deterministic Switch, no LLM (SPEC.md section 3).\nconst e = $('Read event').first().json;\nreturn [{ json: {\n  actor_type: 'system', actor_id: 'event_router', action: 'not_routed',\n  object_type: 'event', object_id: e.event_id, run_id: e.event_id,\n  detail: JSON.stringify({ event_type: e.event_type, equipment: e.equipment, fault_code: e.fault_code, reason: 'no route for this event type', llm: false }),\n}}];"
       },
-      "id": "90fdd749-b80d-4921-a1ce-a8f8b9406f41",
+      "id": "0f4057d8-c588-40cf-8a03-150f474c509d",
       "name": "Shape unrouted audit row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         880,
-        120
+        224
       ]
     },
     {
       "parameters": {
-        "operation": "insert",
         "schema": {
           "__rl": true,
           "mode": "name",
@@ -223,21 +350,133 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
-          "schema": []
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "actor_type",
+              "displayName": "actor_type",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "actor_id",
+              "displayName": "actor_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "object_type",
+              "displayName": "object_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "object_id",
+              "displayName": "object_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "demo_session_id",
+              "displayName": "demo_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
-      "id": "db9c8583-2c97-4284-9619-c0b923af6339",
+      "id": "5f9adc5c-e7d7-424b-958b-c9cd4473e3bf",
       "name": "Log no route (ops.audit_log)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1100,
-        120
-      ]
+        1104,
+        224
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "xXQFY9L3dUkK2Lvl",
+          "name": "TMHNA agent_runtime"
+        }
+      }
     }
   ],
+  "pinData": {},
   "connections": {
     "When called by WF1 (event_id)": {
       "main": [
@@ -305,7 +544,7 @@
       "main": [
         [
           {
-            "node": "Start WF3 fault orchestrator",
+            "node": "Start WF3 fault orchestrator (enable when WF3 exists)",
             "type": "main",
             "index": 0
           }
@@ -335,8 +574,16 @@
       ]
     }
   },
+  "active": true,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   },
-  "pinData": {}
+  "versionId": "4b0cefb2-1649-423f-9547-38b4fe21f070",
+  "meta": {
+    "instanceId": "2500483e033086dd3a3c0024d50d1f451169bd49e3048015e396965dba0305df"
+  },
+  "nodeGroups": [],
+  "id": "kzyzedKqmXCZlHzT",
+  "tags": []
 }

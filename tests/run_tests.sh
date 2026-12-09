@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Schema test harness. Run from anywhere: tests/run_tests.sh
 # Needs createdb/dropdb/psql for Postgres 16+ with pgvector and pgcrypto available.
-# Creates and drops five throwaway databases: tmhna_t_v02, tmhna_t_v02m, tmhna_t_v03, tmhna_t_m002, tmhna_t_m003.
+# Creates and drops six throwaway databases: tmhna_t_v02, tmhna_t_v02m, tmhna_t_v03, tmhna_t_m002, tmhna_t_m003, tmhna_t_m004.
+# Passes 1 to 5 run on migrations 001 to 003; pass 6 adds 004 and the SOP text load.
 set -u
 cd "$(dirname "$0")/.."
 OUT=tests/out
@@ -63,5 +64,15 @@ sed '/v_password text :=/s/CHANGE_ME_demo_password/local-test-only/' seed/tmhna_
   || { echo "LOAD FAILED: seed v0.3 for 003 (see $OUT/load_seed_m003.log)"; exit 1; }
 $PSQL -d tmhna_t_m003 -f tests/test_003_rls_read.sql > "$OUT/m003.txt" 2>&1
 check "003 RLS read access" "$OUT/m003.txt" tests/test_003_rls_read_expected_output.txt 2
+
+# 6. Migration 004: agent_runtime reads SOP text (WF5 retrieves SOPs through the KG); the browser can't
+fresh tmhna_t_m004 tmhna_schema_v0.2.sql $MIGRATIONS migrations/004_sop_read_for_agents.sql || exit 1
+sed '/v_password text :=/s/CHANGE_ME_demo_password/local-test-only/' seed/tmhna_seed_v0.3.sql \
+  | $PSQL -d tmhna_t_m004 -v ON_ERROR_STOP=1 > "$OUT/load_seed_m004.log" 2>&1 \
+  || { echo "LOAD FAILED: seed v0.3 for 004 (see $OUT/load_seed_m004.log)"; exit 1; }
+$PSQL -d tmhna_t_m004 -v ON_ERROR_STOP=1 -f seed/sops/sop_documents_load.sql > "$OUT/load_sops_m004.log" 2>&1 \
+  || { echo "LOAD FAILED: SOP text (see $OUT/load_sops_m004.log)"; exit 1; }
+$PSQL -d tmhna_t_m004 -f tests/test_004_sop_read.sql > "$OUT/m004.txt" 2>&1
+check "004 SOP read for agents" "$OUT/m004.txt" tests/test_004_sop_read_expected_output.txt 1
 
 exit $fail

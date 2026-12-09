@@ -95,7 +95,7 @@ function formatAuditHeadline(row) {
     case 'demo_reset':
       return 'Demo reset: S/4 back to the seed; audit history kept'
     case 'event_ignored':
-      return 'Dropped info-level fault at the edge'
+      return 'Dropped info-level fault at intake'
     case 'approval_approve':
       return 'Recorded approval'
     case 'approval_reject':
@@ -319,6 +319,7 @@ export default function ControlTower() {
         eventTime: '2026-12-17T15:10:01Z',
         hourMeter: 6120,
         siteId: 'MUS-DC',
+        operatorId: 'OP-2231',
       }
     }
     return {
@@ -327,6 +328,7 @@ export default function ControlTower() {
       timestamp: 1797260531,
       hours: 8450.5,
       location: { site: 'COL-DC', zone: 'B' },
+      operator: { badge: 'TMH-OP-0418' },
     }
   }, [selectedTruck, faultCode])
 
@@ -357,6 +359,7 @@ export default function ControlTower() {
             eventTime: new Date().toISOString(),
             hourMeter: 6120,
             siteId: 'MUS-DC',
+            operatorId: 'OP-2231',
           }
         : {
             serialNumber: selectedTruck.equipment,
@@ -364,6 +367,7 @@ export default function ControlTower() {
             timestamp: Math.floor(Date.now() / 1000),
             hours: 8450.5,
             location: { site: 'COL-DC', zone: 'B' },
+            operator: { badge: 'TMH-OP-0418' },
           }
 
     try {
