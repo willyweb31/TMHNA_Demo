@@ -11,15 +11,15 @@ The prototype proves one claim: one governed agent layer can act on SAP from bot
 ## Stack
 - **n8n**: Kelley's shared server at https://agentic.kelley.iu.edu (smoke-tested 12/6: public webhooks, Supabase via session pooler, Claude tool calling and Wait resume all work)
 - **Supabase**: mock S/4 system of record, governance layer, knowledge graph, pgvector RAG, Auth, Realtime
-- **Frontend**: Vite + React static site on **Vercel** (decided 12/7, replaces Render; `web/vercel.json`). Locally: `cd web && npm run dev` on port 5173 (strict). supabase-js for auth, reads, approvals and Realtime; `fetch` to n8n webhooks for actions
-- **LLM**: temperature 0, pinned versions. Models proposed: Sonnet 5.5 orchestrators, Haiku 5.5 workers, OpenAI text-embedding-3-small, pending team sign-off
+- **Frontend**: Vite + React static site on **Vercel**, live at https://tmhna-demo-web.vercel.app (project `tmhna-demo-web`, root `web`, deployed 12/8; every push to `main` redeploys; `web/vercel.json`). Locally: `cd web && npm run dev` on port 5173 (strict). supabase-js for auth, reads, approvals and Realtime; `fetch` to n8n webhooks for actions
+- **LLM**: temperature 0, pinned versions. Sonnet 5.5 orchestrators, Haiku 5.5 workers (pending team sign-off). No embeddings API in the demo: WF5 retrieves SOPs through the KG (12/8); OpenAI text-embedding-3-small is the production vector-search path (WF11)
 - Deck framing: "prototype in n8n, production on SAP BTP (Integration Suite + API Management)"
 
 ## n8n server notes
 - Shared server: prefix every webhook path with `tmhna/` (full URL `https://agentic.kelley.iu.edu/webhook/tmhna/...`).
 - Port `:5678` is blocked from outside IU. WF9 stores `resume_url` with `:5678` removed (needed until the admin sets `WEBHOOK_URL`).
 - Supabase credentials go through the Supavisor session pooler; the Postgres user is `<role>.<project-ref>`.
-- Allowed Origins on browser-called webhooks (WF4 chat, WF1 telemetry x2, WF10 reset) = the Vercel production URL plus `http://localhost:5173,http://127.0.0.1:5173`. Vercel preview URLs change per deploy, so they are not allowed; test previews locally.
+- Allowed Origins on browser-called webhooks (WF4 chat, WF1 telemetry x2, WF10 reset) = `https://tmhna-demo-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173` (set 12/8). Vercel preview URLs change per deploy, so they are not allowed; test previews locally.
 - We don't control server env vars or restarts, so the JSON exports in `n8n/` are the rollback plan.
 
 ## Database rules (schema v0.2 + migration 001 = v0.3)
@@ -58,12 +58,12 @@ The prototype proves one claim: one governed agent layer can act on SAP from bot
 See **todo.md** for the full checklist (owners, due dates, decisions). Keep it current: tick items off when they're done.
 
 ## Open questions
-1. Models: proposed: Sonnet 5.5 orchestrators, Haiku 5.5 workers, OpenAI text-embedding-3-small, pending team sign-off
-2. Front-end owner and SOP authors
+1. Models: Sonnet 5.5 orchestrators, Haiku 5.5 workers, pending team sign-off (no embeddings model needed for the demo)
+2. Front-end owner
 3. Team sign-off on auto-executing routine faults (SPEC.md beat 2). Site visit 12/8: TMHNA wants a human in the loop; team decides 12/9 whether every repair waits (one threshold change)
 4. Assumption A1: both Raymond plants (Greene, Muscatine) build the 7500; confirm at the 12/8 site visit (SPEC.md section 14)
 
-Resolved: "IU account" (12/6). n8n runs on Kelley's shared server. Front end: static site on Vercel (12/7).
+Resolved: "IU account" (12/6). n8n runs on Kelley's shared server. Front end: static site on Vercel (12/7, live 12/8). SOPs: kept as demo data (12/8). Status 12/8: all four demo beats work end to end live.
 
 ## Working style
 - Will: address as Will once at the start, answer first, bullets, explain trade-offs, never use em dashes.

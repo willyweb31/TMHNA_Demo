@@ -239,7 +239,7 @@ The browser reads and listens through Supabase and acts through n8n webhooks; n8
 | `POST /tmhna/telemetry/myinsights` | Simulator | MyInsights-style raw payload | `{run_id, status: "accepted"}` |
 | `POST <resume_url>` | Approvals screen, only once the proposal's status is final (`approved` or `rejected`) | `{proposal_id}` as a simple CORS request (`text/plain`, no Authorization header, so no preflight; the database re-checks approval) | `{status, s4_document?, error?}` with `Access-Control-Allow-Origin` |
 | `POST /tmhna/reset` | Control Tower | none | `{status: "reset", demo_session_id}` |
-| `GET /tmhna/s4/stock` | Parts worker, chat orchestrator | `product, plant?` | stock rows |
+| `GET /tmhna/s4/stock` | Not built (12/8): WF6 reads stock with one read-only SQL query as `agent_runtime` instead | `product, plant?` | stock rows |
 
 **S/4 writes have no webhook.** The mock S/4 API is four database functions (`s4.post_sales_order`, `s4.post_service_order_bundle`, `s4.post_reservation`, `s4.post_purchase_req`) that only `ops.execute_proposal()` can call. No role, including `s4_gateway`, can insert into `s4` tables directly. In production this is the BTP API Management layer in front of S/4's OData APIs.
 
@@ -280,10 +280,10 @@ Nine workflows (WF8 retired in v3; numbers kept so exports stay stable). Four ca
 |---|---|---|---|---|---|
 | WF1 | Event hub consumer | `/tmhna/telemetry/*` (stands in for the cloud event hub subscription) | Store raw payload, triage severity, map to the canonical truck model, drop info-level | No | agent_runtime |
 | WF2 | Event router | WF1 | Switch on `event_type`: `truck_fault` → WF3 | No | agent_runtime |
-| WF3 | Fault orchestrator | WF2 | KG neighborhood of the truck and fault; calls WF5 then WF6; assembles one `service_order_bundle` proposal; calls WF9 | Yes | agent_runtime |
+| WF3 | Fault orchestrator | WF2 | Reads the event, truck and KG links (fault INDICATES component, COVERED_BY sop); calls WF5 then WF6; Sonnet reviews the findings and writes the order text (it can only escalate: an inconsistency becomes a non-ok worker status); assembles one `service_order_bundle` proposal (parts from WF6, labor hours from the KG standard); calls WF9 without waiting | Yes | agent_runtime |
 | WF4 | Chat orchestrator | `/tmhna/chat` | KG lookup, stock read and the Supply Planning worker as tools; asks for missing details (model or capacity class, quantity, delivery region, need-by date) before calling the worker; writes a `create_sales_order` proposal only after the dealer confirms an option (second message, so it uses n8n Postgres chat memory keyed by `session_id`); calls WF9 | Yes | agent_runtime |
 | WF5 | Service worker | tool | SOP retrieval through the KG (no embeddings API needed); Haiku diagnoses from the SOP text; a code step checks the answer against it; returns likely component, recommended part and evidence as JSON. Vector-search variant kept as `WF5_service_worker_vector.json` | Yes | agent_runtime |
-| WF6 | Parts worker | tool | Reads stock (`GET /tmhna/s4/stock`) and KG FITS edges; proposes part, plant and quantity; never writes | Yes, light | agent_runtime |
+| WF6 | Parts worker | tool | One read-only query for candidate parts (KG REPLACED_BY + FITS, S/4 stock, NEAREST_DC); Haiku picks part, plant and quantity; a code step checks the pick is a real candidate that fits and is in stock; never writes | Yes, light | agent_runtime |
 | WF7 | Supply Planning worker | tool | Calls `s4.promise_options`; a code step applies the recommendation rule (earliest option that meets the need-by date, else earliest overall); returns the options plus the recommendation in the standard worker schema with `capacity` evidence; logs to `ops.agent_runs`; never writes S/4 | No (decided 12/7: the rule is mechanical, so a model adds a failure point and no judgment) | agent_runtime |
 | WF8 | Retired in v3 (was the bin-low rule) | | | | |
 | WF9 | S/4 gateway | WF3, WF4 (called without waiting for it to finish, since it may pause for approval) | `evaluate_gate`; auto → `execute_proposal`; single/dual → store `resume_url` with `:5678` removed (blocked outside IU), Wait; on resume → `execute_proposal` (re-checks approval, posts override payload if any, syncs KG) → update event status | No | s4_gateway |
@@ -463,13 +463,13 @@ The demo is done when every box passes **three runs in a row** after a reset.
 
 | Workstream | Owner | Due |
 |---|---|---|
-| Supabase schema v0.2 (done 12/3), seed data | Will | 12/5 |
-| Infra: Supabase project, n8n on Kelley server (smoke-tested 12/6), static site shell | Will | 12/5 |
-| Schema v0.3 migration, seed v0.3, tests | Will | 12/7 |
-| SOP documents for the fault beats (2 to 3 short pages) | TBD | 12/8 |
-| Telemetry loop end to end (WF1, WF2, WF3, WF5, WF6, WF9) | Will | 12/9 |
-| Front end, Screens 1 and 2 (option cards, sales order approvals) | TBD | 12/11 |
-| Fleet order path, RAG, reset (WF4 with memory, WF7, WF10) | Will | 12/12 |
+| Supabase schema v0.2 (done 12/3), seed data | Will | 12/5 (done) |
+| Infra: Supabase project, n8n on Kelley server (smoke-tested 12/6), static site on Vercel (live 12/8: https://tmhna-demo-web.vercel.app) | Will | 12/5 (done) |
+| Schema v0.3 migration, seed v0.3, tests; migrations 002 to 004 | Will | 12/7 (done; 004 on 12/8) |
+| SOP documents for the fault beats (2 to 3 short pages) | Team | 12/8 (done: kept as demo data) |
+| Telemetry loop end to end (WF1, WF2, WF3, WF5, WF6, WF9) | Will | 12/9 (done 12/8: beats 2 and 3 live) |
+| Front end, Screens 1 and 2 (option cards, sales order approvals) | Will | 12/11 (done; polish items in todo.md) |
+| Fleet order path, RAG, reset (WF4 with memory, WF7, WF10) | Will | 12/12 (done 12/7 to 12/8: beats 1 and 4 live) |
 | Tune to site-visit input, rehearse | Whole team | 12/13 |
 | Freeze and backup video | Whole team | 12/14 |
 

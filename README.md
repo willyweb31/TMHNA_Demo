@@ -6,6 +6,8 @@ A working prototype of a governed AI agent layer for SAP (ECC on Azure today, S/
 >
 > **In one line for the deck:** the AI proposes, the database decides.
 
+**Live demo:** https://tmhna-demo-web.vercel.app (sign in as a demo persona; the password is shared privately). Status 12/8: **all four demo beats work end to end live**; demo freeze 12/14.
+
 Class prototype only. All companies, part numbers, prices, capacities and procedures are invented, and no Toyota or Raymond logos are used.
 
 ## What the demo shows (about 7 minutes)
@@ -21,6 +23,8 @@ Every step appears live in the Control Tower feed, tagged as **LLM agent**, **No
 
 ## How it works
 
+Diagram (Claude design canvas): [TMHNA Agent Console: How it works](https://claude.ai/artifact/3J6RXJ9H486PLGLtM3PQwP). Text version:
+
 ```
 Web app (Vite + React)
    │  chat, telemetry simulator, approvals
@@ -32,7 +36,7 @@ n8n on Kelley's server ── agents propose ──► ops.proposed_transactions
    │                                              │
    │                         auto ── post ◄───────┼──► single / dual: wait for approval
    ▼                                              ▼
-Supabase Postgres: mock S/4 (s4), governance (ops), knowledge graph (kg), chat memory, SOP search
+Supabase Postgres: mock S/4 (s4), governance (ops), knowledge graph (kg), chat memory, SOP text
 ```
 
 - **Agents only propose.** They connect as `agent_runtime`, which can read S/4 and write proposals and logs, but cannot write S/4, approve or execute.
@@ -44,26 +48,27 @@ Supabase Postgres: mock S/4 (s4), governance (ops), knowledge graph (kg), chat m
 
 | Layer | Choice |
 |---|---|
-| Front end | Vite + React, supabase-js; static site on Vercel (planned), `npm run dev` locally |
+| Front end | Vite + React, supabase-js; static site on Vercel (live: https://tmhna-demo-web.vercel.app, redeploys on every push to `main`), `npm run dev` locally |
 | Orchestration | n8n on Kelley's shared server (`https://agentic.kelley.iu.edu`), webhooks under `/webhook/tmhna/` |
-| Data, auth, realtime | Supabase (Postgres, pgvector, Auth, Realtime) |
-| Models | Proposed: Claude Sonnet 5.5 (orchestrators), Claude Haiku 5.5 (workers), OpenAI text-embedding-3-small (SOP search), temperature 0 |
+| Data, auth, realtime | Supabase (Postgres, Auth, Realtime; pgvector installed for production SOP search) |
+| Models | Claude Sonnet 5.5 (orchestrators), Claude Haiku 5.5 (workers), temperature 0 (pending team sign-off). SOPs are retrieved through the knowledge graph, so the demo needs no embeddings API; production adds vector search (OpenAI text-embedding-3-small) on the same table. Production hosting: Claude via Amazon Bedrock, OpenAI via Azure OpenAI |
 | Production framing | Prototype in n8n; production on SAP BTP (Integration Suite + API Management) |
 
 ## Workflows
 
 | Workflow | Role | Uses an LLM | Status |
 |---|---|---|---|
-| WF1 Event hub consumer | Stands in for a subscription to TMHNA's cloud event hubs; normalizes iWAREHOUSE and MyInsights payloads to one truck model (with operator), triages severity | No | Live (re-import for the operator field) |
-| WF2 Event router | Routes truck faults to the fault orchestrator | No | Live (WF3 hand-off off until WF3 exists) |
-| WF3 Fault orchestrator | Diagnoses a fault, calls WF5 + WF6, proposes one service order | Yes | Planned |
-| WF4 Chat orchestrator | Dealer chat, clarifying questions, delivery options, order confirm | Yes | Live |
+| WF1 Event hub consumer | Stands in for a subscription to TMHNA's cloud event hubs; normalizes iWAREHOUSE and MyInsights payloads to one truck model (with operator), triages severity | No | Live |
+| WF2 Event router | Routes truck faults to the fault orchestrator | No | Live |
+| WF3 Fault orchestrator | Reads the truck and KG facts, calls WF5 + WF6, Sonnet reviews (can only escalate), proposes one service order | Yes | Live |
+| WF4 Chat orchestrator | Dealer chat, clarifying questions, delivery options, order confirm; duplicate orders refused | Yes | Live |
 | WF4b Place fleet order | Turns a confirmed option into a sales order proposal | No | Live |
-| WF5 Service worker | Finds the SOP through the knowledge graph, diagnoses from its text and cites it | Yes | Drafted 12/8 |
-| WF6 Parts worker | Checks stock and part fit | Yes | Planned |
+| WF5 Service worker | Finds the SOP through the knowledge graph, diagnoses from its text and cites it; a code check rejects any answer the SOP doesn't support | Yes | Live |
+| WF6 Parts worker | Picks part and plant from S/4 stock and KG fit; a code check rejects any pick that isn't real | Yes | Live |
 | WF7 Supply planning | Delivery options from `s4.promise_options` + recommendation rule | No | Live |
 | WF9 S/4 gateway | Gate → auto-post, or wait for approval → post | No | Live |
 | WF10 Reset | Restores the demo data; audit history kept | No | Live |
+| WF11 SOP ingestion | Embeds the SOPs for vector search (production path) | Embeddings only | Draft, not used in the demo |
 
 ## Repo map
 
@@ -73,10 +78,10 @@ Supabase Postgres: mock S/4 (s4), governance (ops), knowledge graph (kg), chat m
 | `CLAUDE.md` | Standing rules and decisions |
 | `AGENTS.md` | Rules for coding agents (Codex, Antigravity, Claude Code) |
 | `todo.md` | What's done and what's left |
-| `tmhna_schema_v0.2.sql` + `migrations/` | Database (source of truth). Run order: schema, 001, 002, 003, then the seed |
-| `seed/` | Demo data (`tmhna_seed_v0.3.sql`) and the draft SOPs |
-| `tests/` | Schema test harness (`tests/run_tests.sh`, 5 passes) |
-| `n8n/` | Exported workflow JSON and setup steps (`n8n/README.md`) |
+| `tmhna_schema_v0.2.sql` + `migrations/` | Database (source of truth). Run order: schema, 001, 002, 003, 004, the seed, then `seed/sops/sop_documents_load.sql` |
+| `seed/` | Demo data (`tmhna_seed_v0.3.sql`), the three SOPs (`seed/sops/*.md`) and their loader (`sop_documents_load.sql`, generated by `build_ingest_workflow.py`) |
+| `tests/` | Schema test harness (`tests/run_tests.sh`, 6 passes; needs pgvector locally) |
+| `n8n/` | Workflow JSON exported from the live server on 12/8 (the rollback plan) and setup steps (`n8n/README.md`) |
 | `web/` | The web app |
 
 ## Run the web app locally

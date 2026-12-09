@@ -8,14 +8,14 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 |---|---|
 | Supabase (schema v0.2 + migrations 001 to 004 + seed v0.3 + SOP text) | **Live** (004 + SOPs added 12/8) |
 | Web app | **Live on Vercel**: https://tmhna-demo-web.vercel.app (12/8) |
-| n8n: WF1, WF2, WF4, WF4b, WF7, WF9, WF10 | **Live** on the Kelley server |
+| n8n: WF1, WF2, WF3, WF4, WF4b, WF5, WF6, WF7, WF9, WF10 | **Live** on the Kelley server; all exported to `n8n/` (12/8) |
 | **Beats 1 → 4 (fleet order)** | **Working end to end live** (12/7); duplicate-order guard tested live 12/7 |
-| Fault agents: WF5 (SOPs via the KG), WF6, WF3 | **Live** (12/8); SOP text loaded (migration 004) |
-| Beats 2 and 3 (truck faults) | **Working end to end live from the app** (12/8) |
+| Beats 2 and 3 (truck faults) | **Working end to end live from the app** (12/8): E-221 auto in about 5 s, P0A3F waits for Sam |
+| Docs | README, SPEC, CLAUDE.md, todo current as of 12/8 night; diagram: https://claude.ai/artifact/3J6RXJ9H486PLGLtM3PQwP; Demo Guide: https://claude.ai/artifact/Y15ST3z3zjuowwSCttVnB8 |
 
-## Tonight (12/8): demo working end to end
+## Tonight (12/8): demo working end to end (done)
 **1. Back up**
-- [ ] Commit and push (14 files changed today: SOP wording, WF5 rule, WF11, site-visit changes 2 to 5, todo)
+- [x] Commit and push (12/8: `6ac1beb`, then the Vercel/origins commit)
 
 **2. Update what's already in n8n (about 20 min)**
 - [x] **WF4** (done 12/8, plus a prompt rule against made-up "corrections"; live test passed: clarifying question → 3 options → clean two-sentence confirm, duplicate refused in one sentence): re-import (prompt rule: after an "already submitted" refusal, one sentence, no other tool). After import: credentials, pick **TMHNA WF4b Place fleet order** in the `place_fleet_order` tool (the JSON leaves it blank), check `get_delivery_options` still points at WF7, publish
@@ -43,8 +43,9 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 
 **5. If there's time**
 - [ ] Optional, production path: $5 OpenAI credit → WF11 + `WF5_service_worker_vector.json` (vector search). Not needed for the demo
-- [x] Vercel live (12/8). Still to do: re-download WF1, WF4, WF10 into `n8n/` (new Allowed Origins), click through all four beats on the live URL
-- [ ] One full run of the Demo Guide (all four beats), then Reset
+- [x] Vercel live (12/8); WF1, WF4, WF10 re-exported with the new Allowed Origins
+- [ ] Click through all four beats on https://tmhna-demo-web.vercel.app, then Reset
+- [ ] One full run of the Demo Guide (all four beats), then Reset (can be the same as the live click-through above)
 
 ## Team meeting (12/9)
 - [ ] **Change 1: every repair waits for a human** (site visit: TMHNA wants a human in the loop, no AI parts ordering in SAP yet). Tip: show it live, run beat 2 as auto, flip the threshold, run it again. If yes: `update ops.gate_rules set auto_max_value = 0 where action in ('service_order_bundle','create_reservation');` in Supabase, send E-221 once (single, $735, approve as Sam), then Claude Code writes migration 005 + test and updates mocks, docs and the Demo Guide (about 1 h). Undo = 2500 / 1500
@@ -125,6 +126,11 @@ Assistant: no duplicate entries (found 12/7):
 ---
 
 ## Done 12/8
+- [x] Fault path live end to end: WF3 + WF5 (SOP via the KG, migration 004 + SOP text loaded) + WF6, WF2 → WF3 enabled; beat 2 auto (MO 4000004), beat 3 single then approved by Sam (MO 4000005)
+- [x] WF1 re-imported with `operator_id`; WF4 prompt rules (no repeat after a refusal, no made-up corrections); live chat tests clean
+- [x] Vercel: https://tmhna-demo-web.vercel.app, CORS checked on all 4 webhooks; all 10 live workflows exported to `n8n/`
+- [x] No OpenAI key needed: SOP retrieval through the knowledge graph (vector-search WF5 + WF11 kept as the production path)
+- [x] "How it works" diagram redrawn as a Claude design canvas (linked from the README)
 - [x] Fault agents drafted: WF3, WF5, WF6, WF11 + `seed/sops/build_ingest_workflow.py`; WF3 node enabled in WF2's JSON. Checked locally as `agent_runtime`: queries, gate tiers (E-221 auto $735, P0A3F single $5,550, E-305 single), check steps against good and bad model answers
 - [x] WF4 + WF4b live test: clarifying question → 3 options → confirm → dual $640,000; confirming again (same chat and a fresh chat) refused, still 1 proposal (WF4b guard works)
 - [x] Front end: Retry without a duplicate bubble, option cards lock after an order, no double sends, chips hidden mid-chat, New chat in live mode, MO number after a service approval, favicon (test live)
