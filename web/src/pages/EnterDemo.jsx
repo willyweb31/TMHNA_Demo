@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/AuthProvider'
+import { DEMO_PASSWORD, useAuth } from '../auth/AuthProvider'
 import { DEMO_USERS, homeFor } from '../lib/personas'
 import { MOCK_MODE } from '../mocks'
 
-export default function Login() {
-  const { session, profile, profileError, loading, signIn, signOut } = useAuth()
+// Entry screen (12/9): one button per demo role, no credential fields. The page used to be a
+// login form; Microsoft Defender Safe Links flagged a new domain whose first page asked for a
+// password, so each role button now enters the demo directly (see AuthProvider.enterAs).
+export default function EnterDemo() {
+  const { session, profile, profileError, loading, enterAs, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [busyEmail, setBusyEmail] = useState(null)
+  const misconfigured = !MOCK_MODE && !DEMO_PASSWORD
 
   // Once the profile loads, go where this persona works (or back to where they were headed)
   useEffect(() => {
@@ -23,18 +25,13 @@ export default function Login() {
     }, { replace: true })
   }, [profile, navigate, location.search, location.state])
 
-  async function onSubmit(e) {
-    e.preventDefault()
-    setBusy(true)
+  async function enter(email) {
+    if (busyEmail) return
+    setBusyEmail(email)
     setError(null)
-    const { error } = await signIn(email.trim(), password)
-    if (error) setError(error.message)
-    setBusy(false)
-  }
-
-  function pickPersona(userEmail) {
-    setEmail(userEmail)
-    setError(null)
+    const { error } = await enterAs(email)
+    if (error) setError(`Couldn't enter the demo: ${error.message}`)
+    setBusyEmail(null)
   }
 
   return (
@@ -63,63 +60,40 @@ export default function Login() {
             </li>
           </ul>
 
-          <div className="muted-light">
-            {MOCK_MODE
-              ? 'Demo dataset loaded. Pick any role and sign in.'
-              : 'Connected to database authentication.'}
-          </div>
+          <div className="muted-light">Academic prototype, IU MSIS x TMHNA case. No real data.</div>
         </div>
 
         <div className="login-card">
-          <div className="wordmark wordmark-dark">Sign in</div>
-          <p className="muted-sm">Select a demo persona. Role, approval authority, and dollar limits are enforced by the database.</p>
+          <h1 className="wordmark wordmark-dark" style={{ margin: 0, fontSize: 'inherit' }}>Choose a demo role</h1>
+          <p className="muted-sm">
+            Each role sees the same live system. What a role may approve, and up to what dollar limit, is enforced by the database.
+          </p>
 
           <div className="persona-picker">
             {DEMO_USERS.map((u) => (
               <button
                 key={u.email}
                 type="button"
-                className={`persona-chip ${email === u.email ? 'active' : ''}`}
-                onClick={() => pickPersona(u.email)}
+                className={`persona-chip ${busyEmail === u.email ? 'active' : ''}`}
+                onClick={() => enter(u.email)}
+                disabled={Boolean(busyEmail) || loading || misconfigured}
               >
                 <div>
-                  <strong>{u.label}</strong>
+                  <strong>{u.name}, {u.label}</strong>
                   <span>{u.hint}</span>
                 </div>
-                <span className="mono" style={{ fontSize: '0.78rem' }}>
-                  {email === u.email ? 'Selected' : 'Select'}
+                <span className="mono nowrap" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  {busyEmail === u.email ? 'Entering…' : 'Enter demo →'}
                 </span>
               </button>
             ))}
           </div>
 
-          <form onSubmit={onSubmit}>
-            <label>
-              Email
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Pick a persona above or enter email"
-                required
-                autoComplete="username"
-              />
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={MOCK_MODE ? 'Any password works in mock mode' : 'Enter password'}
-                required={!MOCK_MODE}
-                autoComplete="current-password"
-              />
-            </label>
-            <button className="btn-primary btn-block" type="submit" disabled={busy || loading}>
-              {busy ? 'Signing in…' : 'Sign in to Console'}
-            </button>
-          </form>
+          {misconfigured && (
+            <div className="banner banner-refusal" style={{ marginTop: '0.85rem' }}>
+              <span>Configuration error: this build has no VITE_DEMO_PASSWORD, so the roles can't open. Add it in Vercel and redeploy.</span>
+            </div>
+          )}
 
           {error && (
             <div className="banner banner-refusal" style={{ marginTop: '0.85rem' }}>
@@ -132,7 +106,7 @@ export default function Login() {
               <span>
                 {profileError}{' '}
                 <button type="button" className="link" onClick={signOut}>
-                  Sign out
+                  Choose another role
                 </button>
               </span>
             </div>

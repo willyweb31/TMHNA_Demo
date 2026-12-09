@@ -52,6 +52,13 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 - [ ] Medium items from the review: one name for the system of record (ERP vs S/4), Reject confirm + reason, plain-language errors (no "Check n8n"), Approvals empty state per filter, simulator button matching the truck's brand, hide run/session ids in chat
 - [ ] Low items: accessibility (tab roles, focus outlines, pass/fail text), larger small labels for the projector, sentence case, "— h" / "P—" placeholders, stale doc comments
 
+**Entry screen without a login form (12/9, Microsoft Defender flagged the old login page)**
+- [x] Root URL = "Choose a demo role" (one button per persona, no email/password fields, no "Sign in"); `/login` redirects; robots noindex; note "Academic prototype, IU MSIS x TMHNA case. No real data."; header "Switch role"
+- [ ] Will: run the new demo-only password SQL in Supabase (`.local/set_demo_password.sql`)
+- [ ] Will: Vercel → Production environment → add `VITE_DEMO_PASSWORD` as **Config** (value in `.local/passwords.txt`), then push (the push redeploys)
+- [ ] Re-share the link on Teams; if Defender still flags it, report a false positive / ask IU IT
+- [ ] Update the Demo Guide, step-by-step walkthrough and Word file: no password step, "Switch role", role buttons
+
 **5. If there's time**
 - [ ] Optional, production path: $5 OpenAI credit → WF11 + `WF5_service_worker_vector.json` (vector search). Not needed for the demo
 - [x] Vercel live (12/8); WF1, WF4, WF10 re-exported with the new Allowed Origins

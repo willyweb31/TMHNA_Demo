@@ -320,7 +320,9 @@ Workers no longer return a tier; the gate sets it. (12/7) Each worker's answer i
 
 ## 10. Front end
 
-Two screens, a shared header, and a persona switcher (sign in as a seeded demo user). Vite + React, deployed as a static site on Vercel.
+Two screens, a shared header, and a role picker. Vite + React, deployed as a static site on Vercel.
+
+**Entering the demo (changed 12/9).** The root URL is a "Choose a demo role" screen with one button per seeded demo user; there is no email or password field anywhere (`/login` redirects to it). Microsoft Defender Safe Links flagged the site when shared over IU Teams and email, most likely because a new domain opened on a password form. Each button still creates a real Supabase session for that user (`signInWithPassword` with a demo-only password, `VITE_DEMO_PASSWORD`), because the chat (WF4), Reset (WF10), RLS and the approval triggers all depend on `auth.uid()`. That password is public by design: anyone with the link can use the demo, and all data is invented. The page carries a robots noindex tag and the note "Academic prototype, IU MSIS x TMHNA case. No real data."
 
 **How data reaches the screen**
 - Reads: supabase-js queries on `ops` and `kg` (exposed schemas)
@@ -369,7 +371,7 @@ Use a text wordmark ("TMHNA Agent Console") and no Toyota or Raymond logos: the 
 | `agent_runtime` | n8n agents, event hub consumer | Read S/4 and KG, call `s4.promise_options`, write logs and proposals | Write S/4, approve, execute |
 | `s4_gateway` | n8n gateway workflow | Evaluate the gate, write S/4 after the gate passes | Approve |
 
-Persona values in `ops.profiles` are `dealer`, `service_manager`, `sales_manager`, `ops_director` and `sales_rep`. `ops.profiles.business_partner` records the account a user acts for, and n8n fills `sold_to` from it.
+Each person's session is created by its role button on the entry screen (section 10); the rules in this table are unchanged and still enforced by the database for whoever entered. Persona values in `ops.profiles` are `dealer`, `service_manager`, `sales_manager`, `ops_director` and `sales_rep`. `ops.profiles.business_partner` records the account a user acts for, and n8n fills `sold_to` from it.
 
 **Refusal moments in the demo (beat 4):** the dealer can't approve (not an approver); `svc_manager` is over its limit; `sales_manager` approving a second time gets the two-person-rule message. Requester-cannot-approve stays enforced and tested; showing it with `sales_rep` is optional.
 

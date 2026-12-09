@@ -11,7 +11,7 @@ The prototype proves one claim: one governed agent layer can act on SAP from bot
 ## Stack
 - **n8n**: Kelley's shared server at https://agentic.kelley.iu.edu (smoke-tested 12/6: public webhooks, Supabase via session pooler, Claude tool calling and Wait resume all work)
 - **Supabase**: mock S/4 system of record, governance layer, knowledge graph, pgvector RAG, Auth, Realtime
-- **Frontend**: Vite + React static site on **Vercel**, live at https://tmhna-demo-web.vercel.app (project `tmhna-demo-web`, root `web`, deployed 12/8; every push to `main` redeploys; `web/vercel.json`). Locally: `cd web && npm run dev` on port 5173 (strict). supabase-js for auth, reads, approvals and Realtime; `fetch` to n8n webhooks for actions
+- **Frontend**: Vite + React static site on **Vercel**, live at https://tmhna-demo-web.vercel.app (project `tmhna-demo-web`, root `web`, deployed 12/8; every push to `main` redeploys; `web/vercel.json`). Locally: `cd web && npm run dev` on port 5173 (strict). The root URL is a "Choose a demo role" screen with no credential fields (12/9, after Microsoft Defender flagged the old login form): each role button creates a real Supabase session with the demo-only `VITE_DEMO_PASSWORD` (public by design). supabase-js for auth, reads, approvals and Realtime; `fetch` to n8n webhooks for actions
 - **LLM**: temperature 0, pinned versions. Sonnet 5.5 orchestrators, Haiku 5.5 workers (pending team sign-off). No embeddings API in the demo: WF5 retrieves SOPs through the KG (12/8); OpenAI text-embedding-3-small is the production vector-search path (WF11)
 - Deck framing: "prototype in n8n, production on SAP BTP (Integration Suite + API Management)"
 

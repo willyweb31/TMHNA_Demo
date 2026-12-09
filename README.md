@@ -6,7 +6,7 @@ A working prototype of a governed AI agent layer for SAP (ECC on Azure today, S/
 >
 > **In one line for the deck:** the AI proposes, the database decides.
 
-**Live demo:** https://tmhna-demo-web.vercel.app (sign in as a demo persona; the password is shared privately). Status 12/8: **all four demo beats work end to end live**; demo freeze 12/14.
+**Live demo:** https://tmhna-demo-web.vercel.app (choose a demo role on the first screen; no password needed). Status 12/8: **all four demo beats work end to end live**; demo freeze 12/14.
 
 Class prototype only. All companies, part numbers, prices, capacities and procedures are invented, and no Toyota or Raymond logos are used.
 
@@ -81,7 +81,7 @@ npm install
 npm run dev                    # http://localhost:5173 (n8n only accepts this port)
 ```
 
-- **Live mode:** `VITE_MOCK=false` in `web/.env.local`; sign in as a demo persona (the password is shared privately, never in the repo).
+- **Live mode:** `VITE_MOCK=false` in `web/.env.local`; choose a demo role on the first screen. The role buttons need `VITE_DEMO_PASSWORD` in `web/.env.local` (the demo-only password, see `web/.env.example`).
 - **Mock mode:** `VITE_MOCK=true` runs every screen on sample data with no Supabase or n8n. Dev server only; builds ignore it.
 
 ## Out of scope (shown on slides instead)
@@ -90,5 +90,6 @@ Live SAP (ECC or S/4HANA) or BTP, AS400 (on-prem peer; capacity tables stand in 
 
 ## Security notes
 
-- Secrets live only in n8n credentials and a git-ignored `.local/` folder. `VITE_` variables (Supabase URL, publishable key, n8n URL) are public by design.
+- Secrets live only in n8n credentials and a git-ignored `.local/` folder. `VITE_` variables (Supabase URL, publishable key, n8n URL, demo-only password) are public by design.
+- The demo-only password lets anyone with the link enter as any demo persona (decided 12/9, so the public site has no password form for phishing filters to flag). All data is invented; the rules that matter (gate, SoD, limits, two-person rule) are enforced by the database whoever enters.
 - The `s4` and `chat` schemas are never exposed to the browser.

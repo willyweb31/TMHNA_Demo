@@ -1,7 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import RequireAuth from './auth/RequireAuth'
 import Header from './components/Header'
-import Login from './pages/Login'
+import EnterDemo from './pages/EnterDemo'
 import Assistant from './pages/Assistant'
 import ControlTower from './pages/ControlTower'
 import Approvals from './pages/Approvals'
@@ -18,16 +18,18 @@ function Shell() {
 }
 
 export default function App() {
-  const { search } = useLocation()
+  const { search, state } = useLocation()
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
+      {/* The root is the role picker; /login is kept as a redirect so old links still work */}
+      <Route path="/" element={<EnterDemo />} />
+      <Route path="/login" element={<Navigate to={`/${search}`} replace state={state} />} />
       <Route element={<Shell />}>
         <Route path="/assistant" element={<Assistant />} />
         <Route path="/control-tower" element={<ControlTower />} />
         <Route path="/approvals" element={<Approvals />} />
       </Route>
-      <Route path="*" element={<Navigate to={`/assistant${search}`} replace />} />
+      <Route path="*" element={<Navigate to={`/${search}`} replace />} />
     </Routes>
   )
 }

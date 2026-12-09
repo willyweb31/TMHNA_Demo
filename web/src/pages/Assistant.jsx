@@ -302,13 +302,21 @@ export default function Assistant() {
           message: text,
         }),
       })
+      if (res.status === 401) {
+        throw new Error('Your demo session expired. Click Switch role and choose a role again.')
+      }
       if (!res.ok) {
-        throw new Error(`Chat webhook returned ${res.status} ${res.statusText}`)
+        throw new Error(`The assistant service returned an error (HTTP ${res.status}). Try again in a moment.`)
       }
       const data = await res.json()
       setRealMessages((prev) => [...prev, { role: 'assistant', response: data }])
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to reach chat orchestrator.')
+      // A browser "Failed to fetch" means the request never reached n8n: usually the page was opened
+      // from a Vercel deployment address n8n doesn't allow, or a blocker/firewall stopped it.
+      const unreachable = err instanceof TypeError
+      setErrorMsg(unreachable
+        ? `Couldn't reach the assistant service. Open the demo at https://tmhna-demo-web.vercel.app (not a deployment link), turn off ad blockers or VPN, then click Retry.`
+        : err.message || 'Unable to reach the assistant service.')
       setLastFailedText(text)
     } finally {
       setWorking(false)
@@ -400,7 +408,7 @@ export default function Assistant() {
         <div className="chat-panel">
           <div className="chat-header">
             <div>
-              <strong>Sales &amp; service assistant</strong>
+              <strong>Sales assistant</strong>
               <div className="muted-xs mono">Session {sessionId}</div>
             </div>
           </div>

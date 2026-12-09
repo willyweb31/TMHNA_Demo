@@ -6,7 +6,7 @@ import { useMockDemo } from '../lib/mockStore'
 import { MOCK_MODE, MOCK_PROFILES } from '../mocks'
 
 export default function Header() {
-  const { profile, signIn, signOut } = useAuth()
+  const { profile, enterAs, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const mockSnap = useMockDemo()
@@ -16,15 +16,15 @@ export default function Header() {
     ? mockSnap.proposals.filter((p) => p.status === 'awaiting_approval').length
     : null
 
-  async function switchPersona() {
+  async function switchRole() {
     await signOut()
-    navigate({ pathname: '/login', search: location.search }, { replace: true })
+    navigate({ pathname: '/', search: location.search }, { replace: true })
   }
 
   async function handleQuickSwitch(e) {
     const email = e.target.value
     if (!email) return
-    await signIn(email, 'mock')
+    await enterAs(email)
   }
 
   return (
@@ -64,7 +64,7 @@ export default function Header() {
           {MOCK_MODE ? (
             <>
               <select
-                aria-label="Switch demo persona"
+                aria-label="Switch demo role"
                 className="persona-select"
                 value={profile.email ?? ''}
                 onChange={handleQuickSwitch}
@@ -76,13 +76,13 @@ export default function Header() {
                   </option>
                 ))}
               </select>
-              <button type="button" className="btn-ghost" onClick={switchPersona}>
-                Sign out
+              <button type="button" className="btn-ghost" onClick={switchRole}>
+                Switch role
               </button>
             </>
           ) : (
-            <button type="button" className="btn-ghost" onClick={switchPersona}>
-              Switch persona
+            <button type="button" className="btn-ghost" onClick={switchRole}>
+              Switch role
             </button>
           )}
         </div>
