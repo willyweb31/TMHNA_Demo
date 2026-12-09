@@ -52,7 +52,10 @@ function RealAuthProvider({ children }) {
   useEffect(() => {
     setProfile(null)
     setProfileError(null)
-    if (!userId) return
+    if (!userId) {
+      setProfileLoading(false)
+      return
+    }
     let cancelled = false
     setProfileLoading(true)
     ops()
@@ -69,6 +72,7 @@ function RealAuthProvider({ children }) {
       })
     return () => {
       cancelled = true
+      setProfileLoading(false)
     }
   }, [userId])
 
@@ -82,7 +86,14 @@ function RealAuthProvider({ children }) {
     // because the chat (WF4), Reset (WF10), RLS and the approval triggers (SoD, limits, two-person
     // rule) all depend on auth.uid(). The demo-only password is public by design (VITE_ var).
     enterAs: (email) => supabase.auth.signInWithPassword({ email, password: DEMO_PASSWORD }),
-    signOut: () => supabase.auth.signOut(),
+    // A normal sign-out also revokes the session on the server; if that call fails (network blip),
+    // it keeps the session, which would leave the role screen waiting forever. Fall back to
+    // clearing it on this device, which always succeeds.
+    signOut: async () => {
+      const { error } = await supabase.auth.signOut()
+      if (error) await supabase.auth.signOut({ scope: 'local' })
+      return { error: null }
+    },
   }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -61,6 +61,9 @@ function summarizeRunGroup(rows) {
     else if (t === 'dual') outcome = { label: 'Awaiting dual approval', cls: 'status-awaiting_approval' }
     else outcome = { label: `Gate: ${t}`, cls: 'status-rejected' }
   }
+  // A refused post or a rejection overrides the tier pill (no document was posted)
+  if (!created && rows.some((r) => r.action === 'execute_failed')) outcome = { label: 'Posting refused', cls: 'status-rejected' }
+  else if (!created && rows.some((r) => r.action === 'approval_reject')) outcome = { label: 'Rejected', cls: 'status-rejected' }
 
   return { title, triggerBadge, outcome, latestTs: last.ts }
 }
@@ -77,7 +80,7 @@ function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return null
   // Skip empty values (an auto tier has no gate reasons) and the internal fog_node id
   const entries = Object.entries(detail).filter(([k, v]) =>
-    v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0) && k !== 'fog_node')
+    v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0) && k !== 'fog_node' && k !== 'llm')
   if (entries.length === 0) return null
   return entries
     .map(([k, v]) => {
@@ -170,6 +173,7 @@ function StepRow({ row, profilesMap, devChrome }) {
   const actorBadgeClass = isHuman ? 'actor-human' : isAgent ? 'actor-agent' : 'actor-system'
   const actorLabel = isHuman ? 'Human' : isAgent ? 'LLM agent' : 'System'
   const friendlyWho = isHuman ? resolveProfileName(row.actor_id, profilesMap) : formatActorFriendly(row.actor_id)
+  const detailText = row.detail ? formatDetail(row.action === 'create' ? pickBusinessFields(row.detail) : row.detail) : null
 
   return (
     <div className={`step-row ${rowClass}`}>
@@ -192,9 +196,9 @@ function StepRow({ row, profilesMap, devChrome }) {
         <div>
           <span>{formatAuditHeadline(row)}</span>
         </div>
-        {row.detail && (
+        {detailText && (
           <div className="muted-xs mono" style={{ marginTop: '0.2rem' }}>
-            {formatDetail(row.action === 'create' ? pickBusinessFields(row.detail) : row.detail)}
+            {detailText}
           </div>
         )}
       </div>

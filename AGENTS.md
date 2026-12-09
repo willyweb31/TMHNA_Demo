@@ -21,7 +21,7 @@ If anything here, in CLAUDE.md and in SPEC.md disagrees, SPEC.md wins. If code a
 
 ## Working on the web app (`web/`)
 - Stack: Vite + React, react-router, supabase-js. Plain CSS in `src/styles.css`.
-- Run with no Supabase or n8n: put `VITE_MOCK=true` in `web/.env.local`, then `npm install && npm run dev`. Sign in by clicking any persona chip; any password works. Mock mode only runs on the dev server; `npm run build` ignores it.
+- Run with no Supabase or n8n: put `VITE_MOCK=true` in `web/.env.local`, then `npm install && npm run dev`. Choose any demo role on the first screen (no password). Mock mode only runs on the dev server; `npm run build` ignores it.
 - Mock data (`web/src/mocks/`), all from real seed and test output:
   - `fleetOrder.js`: the 3 delivery options, the chat thread (clarifying question, options, confirm), the $640,000 dual-tier sales order, its executed state, a proposal failing `date_supported`
   - `faults.js`: beat 2 (auto, executed) and beat 3 (single, waiting) service orders; simulator trucks

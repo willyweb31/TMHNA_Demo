@@ -565,7 +565,10 @@ button:disabled {
   gap: 1.25rem;
 }
 
-.login-aside h2 {
+.login-aside h2,
+.login-tagline {
+  font-weight: 600;
+  margin: 0;
   font-size: 1.35rem;
   line-height: 1.3;
   color: var(--white);
@@ -631,7 +634,7 @@ button:disabled {
   transition: border-color 0.15s, background-color 0.15s;
 }
 
-.persona-chip:hover {
+.persona-chip:hover:not(:disabled) {
   background: var(--gray);
 }
 

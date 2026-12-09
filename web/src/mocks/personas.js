@@ -1,5 +1,5 @@
 // Mock ops.profiles rows. Same users, personas and limits as seed/tmhna_seed_v0.3.sql.
-// In mock mode any password signs in; the persona chips on the login page pick the user.
+// In mock mode the role buttons on the entry screen pick the user; no password is involved.
 export const MOCK_PROFILES = [
   {
     email: 'dealer@demo.tmhna.test',

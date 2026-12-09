@@ -54,8 +54,10 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 
 **Entry screen without a login form (12/9, Microsoft Defender flagged the old login page)**
 - [x] Root URL = "Choose a demo role" (one button per persona, no email/password fields, no "Sign in"); `/login` redirects; robots noindex; note "Academic prototype, IU MSIS x TMHNA case. No real data."; header "Switch role"
-- [ ] Will: run the new demo-only password SQL in Supabase (`.local/set_demo_password.sql`)
-- [ ] Will: Vercel → Production environment → add `VITE_DEMO_PASSWORD` as **Config** (value in `.local/passwords.txt`), then push (the push redeploys)
+- [x] Demo-only password set in Supabase; `VITE_DEMO_PASSWORD` live on Vercel (12/9)
+- [x] Fixed (12/9, not yet pushed): after Switch role, the next role landed on the previous role's page; fast clicks could log the new person out; a network blip during Switch role could leave every role stuck on "One moment…"; pressing Back after Switch role could send the next role to the old page; mock mode had the same landing bug. Switch role now only goes to the role screen, which closes the previous session (falling back to clearing it on the device if the server call fails). Found by an independent review agent. Retested 12/9 in a real browser: 6 role switches, deep link, Back button, and a blocked sign-out request, all correct in live mode (4 runs) and mock mode (2 runs); Control Tower and Approvals load with no page errors
+- [x] Same review: Approvals keeps the last loaded cards on screen when a background refresh fails; Control Tower shows "Posting refused" / "Rejected" pills; no empty detail lines; local-dev error hint; a11y (alert banners, live region, heading order, no hover on disabled roles)
+- [ ] Not fixed (low): Refresh button gives no visible feedback; out-of-order Realtime refreshes can briefly show stale state
 - [ ] Re-share the link on Teams; if Defender still flags it, report a false positive / ask IU IT
 - [ ] Update the Demo Guide, step-by-step walkthrough and Word file: no password step, "Switch role", role buttons
 

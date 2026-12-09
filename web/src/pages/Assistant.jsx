@@ -314,9 +314,12 @@ export default function Assistant() {
       // A browser "Failed to fetch" means the request never reached n8n: usually the page was opened
       // from a Vercel deployment address n8n doesn't allow, or a blocker/firewall stopped it.
       const unreachable = err instanceof TypeError
-      setErrorMsg(unreachable
-        ? `Couldn't reach the assistant service. Open the demo at https://tmhna-demo-web.vercel.app (not a deployment link), turn off ad blockers or VPN, then click Retry.`
-        : err.message || 'Unable to reach the assistant service.')
+      const local = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)
+      setErrorMsg(!unreachable
+        ? err.message || 'Unable to reach the assistant service.'
+        : local
+          ? "Couldn't reach the assistant service (n8n). Check the server is up and VITE_N8N_URL in web/.env.local, then click Retry."
+          : `Couldn't reach the assistant service. Open the demo at https://tmhna-demo-web.vercel.app (not a deployment link), turn off ad blockers or VPN, then click Retry.`)
       setLastFailedText(text)
     } finally {
       setWorking(false)

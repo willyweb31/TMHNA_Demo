@@ -884,7 +884,7 @@ export default function Approvals() {
       {activeData.activeError && (
         <div className="banner banner-refusal">
           <div>
-            <strong>Error loading approvals:</strong> {activeData.activeError}
+            <strong>{visibleList.length > 0 ? "Couldn't refresh (showing the last loaded list):" : 'Error loading approvals:'}</strong> {activeData.activeError}
           </div>
           <button
             type="button"
@@ -908,8 +908,10 @@ export default function Approvals() {
         </div>
       )}
 
+      {/* After a background refresh fails, keep the last loaded cards on screen (open cards and
+          half-typed comments survive); only hide them when nothing has loaded yet */}
       {!activeData.isLoading &&
-        !activeData.activeError &&
+        (!activeData.activeError || visibleList.length > 0) &&
         visibleList.map((p) => (
           <ProposalCard
             key={`${preview}-${p.id}`}

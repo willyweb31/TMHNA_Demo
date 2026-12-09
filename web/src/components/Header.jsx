@@ -6,7 +6,7 @@ import { useMockDemo } from '../lib/mockStore'
 import { MOCK_MODE, MOCK_PROFILES } from '../mocks'
 
 export default function Header() {
-  const { profile, enterAs, signOut } = useAuth()
+  const { profile, enterAs } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const mockSnap = useMockDemo()
@@ -16,9 +16,13 @@ export default function Header() {
     ? mockSnap.proposals.filter((p) => p.status === 'awaiting_approval').length
     : null
 
-  async function switchRole() {
-    await signOut()
-    navigate({ pathname: '/', search: location.search }, { replace: true })
+  // Switch role only goes to the role screen; EnterDemo closes the session once it is there. Ending
+  // the session here instead would let RequireAuth redirect first and remember this page as "from",
+  // so the next role would land on the previous role's page. The sessionStorage flag tells EnterDemo
+  // to ignore any "from" picked up later (e.g. pressing Back to an old page) for the next entry.
+  function switchRole() {
+    sessionStorage.setItem('demo-switched', '1')
+    navigate({ pathname: '/', search: location.search }, { replace: true, state: { switching: true } })
   }
 
   async function handleQuickSwitch(e) {
