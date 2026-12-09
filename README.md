@@ -23,21 +23,9 @@ Every step appears live in the Control Tower feed, tagged as **LLM agent**, **No
 
 ## How it works
 
-Diagram (Claude design canvas): [TMHNA Agent Console: How it works](https://claude.ai/artifact/3J6RXJ9H486PLGLtM3PQwP). Text version:
+![How it works: a person in chat or a truck fault starts the run; n8n agents turn it into one proposal; a Jidoka gate in SQL decides auto, single or dual; only the S/4 gateway writes to mock S/4 in Supabase](docs/how-it-works.png)
 
-```
-Web app (Vite + React)
-   │  chat, telemetry simulator, approvals
-   ▼
-n8n on Kelley's server ── agents propose ──► ops.proposed_transactions
-   │                                              │
-   │                                    Jidoka gate (SQL): computes checks,
-   │                                    dollar value and tier from S/4 data
-   │                                              │
-   │                         auto ── post ◄───────┼──► single / dual: wait for approval
-   ▼                                              ▼
-Supabase Postgres: mock S/4 (s4), governance (ops), knowledge graph (kg), chat memory, SOP text
-```
+Editable source: [Claude design canvas](https://claude.ai/artifact/3J6RXJ9H486PLGLtM3PQwP). After changing it, re-export the PNG to `docs/how-it-works.png`.
 
 - **Agents only propose.** They connect as `agent_runtime`, which can read S/4 and write proposals and logs, but cannot write S/4, approve or execute.
 - **Only the gateway writes S/4**, as `s4_gateway`, and only through `ops.execute_proposal()`, which re-checks approval.
