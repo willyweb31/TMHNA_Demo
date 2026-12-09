@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { formatActorFriendly, formatMoney, formatTime, isDevMode, resolveProfileName } from '../lib/format'
@@ -17,9 +17,14 @@ function isDeterministicSystemRow(row) {
 function summarizeRunGroup(rows) {
   const first = rows[0]
   const last = rows[rows.length - 1]
-  const normalized = rows.find((r) => r.action === 'event_normalized')
+  // An ignored (info-level) fault logs event_ignored instead of event_normalized; same title
+  const normalized = rows.find((r) => r.action === 'event_normalized' || r.action === 'event_ignored')
+  const ignored = rows.some((r) => r.action === 'event_ignored')
+  const notRouted = rows.some((r) => r.action === 'not_routed')
   const gate = rows.find((r) => r.action === 'gate_evaluated')
-  const created = rows.find((r) => r.action === 'create')
+  // The document that names the run is the order, not its parts reservation
+  const created = rows.find((r) => r.action === 'create' && r.object_type !== 'reservation')
+    ?? rows.find((r) => r.action === 'create')
 
   // Session-level audit rows (for example demo_reset) have no run_id; they get their own group
   let title = first.run_id ? `Run ${String(first.run_id).slice(0, 8)}` : 'Demo session'
@@ -41,6 +46,8 @@ function summarizeRunGroup(rows) {
     ? { label: 'Answered', cls: 'status-approved' }
     : { label: 'In progress', cls: 'status-awaiting_approval' }
   if (!first.run_id) outcome = { label: 'Reset', cls: 'status-approved' }
+  if (ignored) outcome = { label: 'Dropped at intake', cls: 'status-approved' }
+  else if (notRouted) outcome = { label: 'Not routed', cls: 'status-approved' }
   if (created) {
     const docLabel =
       created.object_type === 'sales_order'
@@ -68,13 +75,16 @@ function pickBusinessFields(detail) {
 
 function formatDetail(detail) {
   if (!detail || typeof detail !== 'object') return null
-  const entries = Object.entries(detail).filter(([, v]) => v !== undefined && v !== null)
+  // Skip empty values (an auto tier has no gate reasons) and the internal fog_node id
+  const entries = Object.entries(detail).filter(([k, v]) =>
+    v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0) && k !== 'fog_node')
   if (entries.length === 0) return null
   return entries
     .map(([k, v]) => {
       if (k === 'value') return `value ${formatMoney(v)}`
       if (k === 'checks' && Array.isArray(v)) return `checks: ${v.filter((c) => c?.pass).length}/${v.length} passed`
       if (Array.isArray(v) && v.some((x) => x && typeof x === 'object')) return `${k}: ${v.length} item(s)`
+      if (k === 'to') return `to: ${formatActorFriendly(v)}`
       if (Array.isArray(v)) return `${k}: ${v.join(', ')}`
       if (typeof v === 'object') return `${k}: ${JSON.stringify(v)}`
       return `${k}: ${v}`
@@ -91,11 +101,15 @@ function formatAuditHeadline(row) {
     case 'proposal_created':
       return 'Created transaction proposal'
     case 'gate_evaluated':
-      return 'Evaluated policy gate & tier'
+      return 'Jidoka gate set the approval tier'
     case 'demo_reset':
       return 'Demo reset: S/4 back to the seed; audit history kept'
     case 'event_ignored':
       return 'Dropped info-level fault at intake'
+    case 'not_routed':
+      return 'No route for this event type'
+    case 'execute_failed':
+      return 'Posting refused by S/4: nothing was written'
     case 'approval_approve':
       return 'Recorded approval'
     case 'approval_reject':
@@ -103,13 +117,15 @@ function formatAuditHeadline(row) {
     case 'approval_override':
       return 'Recorded payload override'
     case 'create':
-      return row.object_type === 'sales_order' ? `Posted sales order #${row.object_id}` : `Posted maintenance order #${row.object_id}`
+      if (row.object_type === 'sales_order') return `Posted sales order #${row.object_id}`
+      if (row.object_type === 'reservation') return `Reserved parts #${row.object_id}`
+      return `Posted maintenance order #${row.object_id}`
     default:
       return row.action
   }
 }
 
-function StepRow({ row, profilesMap }) {
+function StepRow({ row, profilesMap, devChrome }) {
   if (row.kind === 'agent_run') {
     // Workers like the supply planner log model "none (deterministic)": show them as No LLM
     const usesLlm = Boolean(row.model) && !String(row.model).startsWith('none')
@@ -128,9 +144,11 @@ function StepRow({ row, profilesMap }) {
             )}
           </div>
           <div style={{ fontWeight: 600, marginTop: '0.25rem' }}>{formatActorFriendly(row.agent)}</div>
-          <div className="muted-xs mono">
-            <span className="nowrap">agent_runtime</span> / <span className="nowrap">{row.agent}</span>
-          </div>
+          {devChrome && (
+            <div className="muted-xs mono">
+              <span className="nowrap">agent_runtime</span> / <span className="nowrap">{row.agent}</span>
+            </div>
+          )}
         </div>
         <div>
           <div>{row.summary || 'Completed agent step'}</div>
@@ -162,7 +180,7 @@ function StepRow({ row, profilesMap }) {
           {isNoLlm && <span className="no-llm-tag">No LLM</span>}
         </div>
         <div style={{ fontWeight: 600, marginTop: '0.25rem' }}>{friendlyWho}</div>
-        {!isHuman && friendlyWho !== row.actor_id && (
+        {devChrome && !isHuman && friendlyWho !== row.actor_id && (
           <div className="muted-xs mono">
             {row.actor_id.split('/').map((part, index) => (
               <span key={index} className="nowrap">{index > 0 && <><wbr />/</>}{part}</span>
@@ -212,13 +230,16 @@ export default function ControlTower() {
     if (found) setFaultCode(found.default_fault)
   }
 
+  // Only the first load shows "Loading…". Realtime events refresh in the background, so the
+  // feed doesn't flash or jump while a run is filling in.
+  const loadedOnce = useRef(false)
   const load = useCallback(async () => {
     if (MOCK_MODE) {
       setLoading(false)
       setError(null)
       return
     }
-    setLoading(true)
+    if (!loadedOnce.current) setLoading(true)
     const { data: demoSess, error: sErr } = await ops()
       .from('demo_session')
       .select('id')
@@ -271,6 +292,7 @@ export default function ControlTower() {
     setAwaitingRealCount(awaitCount ?? 0)
     setError(null)
     setLoading(false)
+    loadedOnce.current = true
   }, [])
 
   useEffect(() => {
@@ -436,7 +458,7 @@ export default function ControlTower() {
         <div>
           <h1>Control Tower</h1>
           <p className="page-subtitle">
-            Live activity grouped by run (newest first). Deterministic routing and policy checks are marked{' '}
+            Live activity grouped by run (newest first). Deterministic routing and Jidoka gate checks are marked{' '}
             <strong>No LLM</strong>.
           </p>
         </div>
@@ -492,7 +514,7 @@ export default function ControlTower() {
                       <strong style={{ fontSize: '1rem' }}>{group.title}</strong>
                     </div>
                     <div className="muted-xs mono" style={{ marginTop: '0.25rem' }}>
-                      run {group.runId.slice(0, 8)} · {group.rows.length} steps
+                      {group.runId === 'session' ? '' : `run ${group.runId.slice(0, 8)} · `}{group.rows.length} steps
                     </div>
                   </div>
                   <span className={`status-pill ${group.outcome.cls}`}>{group.outcome.label}</span>
@@ -500,7 +522,7 @@ export default function ControlTower() {
 
                 <div className="step-list">
                   {group.rows.map((row, idx) => (
-                    <StepRow key={`${row.kind}-${row.ts}-${idx}`} row={row} profilesMap={profilesMap} />
+                    <StepRow key={`${row.kind}-${row.ts}-${idx}`} row={row} profilesMap={profilesMap} devChrome={devChrome} />
                   ))}
                 </div>
               </section>

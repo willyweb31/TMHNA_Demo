@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import {
@@ -177,8 +177,7 @@ function ProposalCard({
         {expanded && (
           <div className="expanded-section">
             <div className="proposal-meta">
-              <span>Proposed by {formatActorFriendly(proposal.proposed_by)}{' '}
-                (<code className="nowrap">{proposal.proposed_by}</code>, <code>agent_runtime</code>)</span>
+              <span>Proposed by {formatActorFriendly(proposal.proposed_by)}</span>
               {proposal.requested_by && (
                 <span>· For {resolveProfileName(proposal.requested_by, profilesMap)}</span>
               )}
@@ -186,8 +185,8 @@ function ProposalCard({
             </div>
 
             <div className="proposal-identities muted-sm">
-              {checks.length > 0 && <span>Policy gate <code>jidoka_gate</code></span>}
-              {proposal.s4_document && <span>ERP gateway <code>s4_gateway</code></span>}
+              {checks.length > 0 && <span>Checked by the Jidoka gate</span>}
+              {proposal.s4_document && <span>Posted through the S/4 gateway</span>}
             </div>
             {proposal.gate_tier === 'dual' && (
               <div className="detail-section">
@@ -381,7 +380,7 @@ function ProposalCard({
 
                 {(proposal.gate_reasons ?? []).length > 0 && (
                   <div className="gate-reasons-plain">
-                    <div className="kv-label">Database gate reasons</div>
+                    <div className="kv-label">Jidoka gate reasons</div>
                     <ul className="reasons">
                       {proposal.gate_reasons.map((r) => (
                         <li key={r}>{r}</li>
@@ -551,13 +550,16 @@ export default function Approvals() {
     if (!devChrome) setDemoPreview('live')
   }, [devChrome])
 
+  // Only the first load shows "Loading…". Realtime refreshes run in the background so open cards
+  // stay open and a half-typed comment or override isn't lost when someone else acts.
+  const loadedOnce = useRef(false)
   const load = useCallback(async () => {
     if (MOCK_MODE) {
       setError(null)
       setLoading(false)
       return
     }
-    setLoading(true)
+    if (!loadedOnce.current) setLoading(true)
     const { data: demoSess, error: sErr } = await ops()
       .from('demo_session')
       .select('id')
@@ -609,6 +611,7 @@ export default function Approvals() {
     setProfilesMap(nextProfMap)
     setError(null)
     setLoading(false)
+    loadedOnce.current = true
   }, [])
 
   useEffect(() => {

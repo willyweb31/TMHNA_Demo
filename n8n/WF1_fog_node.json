@@ -314,7 +314,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Feed row for the Control Tower (tagged No LLM). The event id is this run's run_id.\nconst e = $input.first().json;\nreturn [{ json: {\n  actor_type: 'system',\n  actor_id: 'fog_node',\n  action: e.status === 'ignored' ? 'event_ignored' : 'event_normalized',\n  object_type: 'event',\n  object_id: e.id,\n  run_id: e.id,\n  detail: JSON.stringify({ source: e.source_system, equipment: e.equipment, fault_code: e.fault_code,\n                           severity: e.severity, fog_node: e.fog_node,\n                           ...(e.status === 'ignored' ? { reason: 'info-level fault, dropped at the edge' } : {}) }),\n}}];"
+        "jsCode": "// Feed row for the Control Tower (tagged No LLM). The event id is this run's run_id.\nconst e = $input.first().json;\nreturn [{ json: {\n  actor_type: 'system',\n  actor_id: 'fog_node',\n  action: e.status === 'ignored' ? 'event_ignored' : 'event_normalized',\n  object_type: 'event',\n  object_id: e.id,\n  run_id: e.id,\n  detail: JSON.stringify({ source: e.source_system, equipment: e.equipment, fault_code: e.fault_code,\n                           severity: e.severity, fog_node: e.fog_node,\n                           ...(e.status === 'ignored' ? { reason: 'info-level fault, dropped at intake' } : {}) }),\n}}];"
       },
       "id": "2a209ab7-8112-43ff-b347-3fdaab76bd86",
       "name": "Shape audit row",

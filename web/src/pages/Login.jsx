@@ -54,8 +54,8 @@ export default function Login() {
               Fleet dates and plant splits come from deterministic plant capacity, never from an AI estimate.
             </li>
             <li>
-              <strong>Policy Gate &amp; Dual Approvals</strong>
-              Database rules assign auto, single, or dual tiers and enforce limits, separation of duties, and the two-person rule.
+              <strong>Jidoka Gate &amp; Dual Approvals</strong>
+              Jidoka: stop and call a person when something is off. Database rules assign auto, single, or dual tiers and enforce limits, separation of duties, and the two-person rule.
             </li>
             <li>
               <strong>People &amp; Truck Telemetry</strong>

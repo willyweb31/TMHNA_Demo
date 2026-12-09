@@ -361,7 +361,7 @@ export function sendMockChatMessage(rawText, profile) {
       response: {
         run_id: FLEET_RUN_ID,
         reply:
-          'I can check fleet availability via s4.promise_options or look up fault SOPs and parts stock. Try asking for 20 electric reach trucks for Ohio by March 1, or ask about fault E-221 on RYM-7741.',
+          'I help dealers order trucks and check delivery dates. Truck faults are diagnosed automatically when the truck reports them. Try asking for 20 electric reach trucks for Ohio by March 1.',
         citations: [],
       },
     }

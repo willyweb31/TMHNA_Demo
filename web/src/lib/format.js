@@ -121,7 +121,7 @@ export function formatActorFriendly(actorId) {
   if (actorId === 'parts_worker') return 'Parts lookup'
   if (actorId === 'fog_node') return 'Event hub consumer'
   if (actorId === 'event_router') return 'Event router'
-  if (actorId === 'jidoka_gate') return 'Policy gate'
+  if (actorId === 'jidoka_gate') return 'Jidoka gate'
   if (actorId === 'agent_runtime') return 'Agent runtime'
   if (String(actorId).startsWith('s4_gateway')) return 'ERP gateway'
   return actorId
@@ -146,8 +146,8 @@ export function formatGateReasonSummary(proposal) {
   if (proposal?.gate_tier === 'auto') {
     return 'All checks passed within the automatic approval limit'
   }
-  if (proposal?.gate_tier === 'block') return 'Policy blocked this proposal'
-  return 'Awaiting policy review'
+  if (proposal?.gate_tier === 'block') return 'The Jidoka gate blocked this proposal'
+  return 'Awaiting Jidoka gate review'
 }
 
 const CHECK_LABELS = {
@@ -167,7 +167,7 @@ const CHECK_LABELS = {
 }
 
 export function formatCheckLabel(check) {
-  return CHECK_LABELS[check] ?? 'Policy check'
+  return CHECK_LABELS[check] ?? 'Gate check'
 }
 
 export function resolveProfileName(userId, profilesMap = {}) {

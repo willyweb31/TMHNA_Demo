@@ -36,10 +36,21 @@ Details live in SPEC.md (scope, beats, contracts), CLAUDE.md (rules) and `n8n/RE
 - [x] (12/8: all 10 live workflows exported from n8n into `n8n/`, checked: no pinned data, no secrets, all credentials and workflow links set) Export WF3, WF5, WF6 back to `n8n/` once they work (rollback plan)
 
 **Polish found in the live test (12/8, small)**
-- [ ] Control Tower: hide the internal `fog_node` id and the `fog_node: fog-<site>` detail on the event hub consumer card (reads as "fog node" after we say there isn't one)
-- [ ] Control Tower: hide "reasons:" on the gate line when there are none
-- [ ] Assistant: remove the leftover E-221 fault chip and the "service lookup / fault manuals" wording (chat has no fault tool; faults come from the simulator), or give WF4 a read-only fault lookup tool (team call)
+- [x] (12/8) Control Tower: hide the internal `fog_node` id and the `fog_node: fog-<site>` detail on the event hub consumer card (reads as "fog node" after we say there isn't one)
+- [x] (12/8) Control Tower: hide "reasons:" on the gate line when there are none
+- [x] (12/8: chip and wording removed; WF4 rule 8 to paste in n8n) Assistant: remove the leftover E-221 fault chip and the "service lookup / fault manuals" wording (chat has no fault tool; faults come from the simulator), or give WF4 a read-only fault lookup tool (team call)
 - [ ] WF5: the E-305 summary says "a human should review" twice (cosmetic)
+
+**Review fixes (12/8, from the naming/UI review)**
+- [x] "Policy gate" → "Jidoka gate" in the feed, Approvals and status labels (login page too)
+- [x] Parts reservation gets its own feed line ("Reserved parts #…") instead of a second "Posted maintenance order"
+- [x] Feed and Approvals no longer flash "Loading…" on every live update (an open card and a half-typed comment survive)
+- [x] Ignored faults show "Dropped at intake", not "In progress"; headlines for "not routed" and "posting refused"
+- [x] Internal ids (agent_runtime, jidoka_gate, s4_gateway) hidden outside `?dev=1`; "Verified sources" pill removed
+- [x] WF4 system message (sales assistant, rule 8) live and exported 12/8; live test: a fault question gets the short "handled automatically" answer
+- [ ] WF1 "Shape audit row" text ("dropped at intake"), publish, re-export
+- [ ] Medium items from the review: one name for the system of record (ERP vs S/4), Reject confirm + reason, plain-language errors (no "Check n8n"), Approvals empty state per filter, simulator button matching the truck's brand, hide run/session ids in chat
+- [ ] Low items: accessibility (tab roles, focus outlines, pass/fail text), larger small labels for the projector, sentence case, "— h" / "P—" placeholders, stale doc comments
 
 **5. If there's time**
 - [ ] Optional, production path: $5 OpenAI credit → WF11 + `WF5_service_worker_vector.json` (vector search). Not needed for the demo

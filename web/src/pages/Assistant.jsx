@@ -14,7 +14,6 @@ import { FLEET_PROPOSAL_ID, FLEET_SESSION_ID, MOCK_MODE } from '../mocks'
 
 const SUGGESTED_PROMPTS = [
   'I need 20 electric reach trucks for a warehouse customer in Ohio by March 1.',
-  'What does fault E-221 on RYM-7741 usually mean?',
 ]
 
 function makeRunId() {
@@ -343,7 +342,7 @@ export default function Assistant() {
         <div>
           <h1>Assistant</h1>
           <p className="page-subtitle">
-            Dealer ordering and service lookup backed by live plant capacity, stock, and service manuals.
+            Dealer fleet ordering, with delivery dates from live plant capacity and finished stock.
           </p>
         </div>
 
@@ -404,7 +403,6 @@ export default function Assistant() {
               <strong>Sales &amp; service assistant</strong>
               <div className="muted-xs mono">Session {sessionId}</div>
             </div>
-            <span className="status-pill status-executed">Verified sources</span>
           </div>
 
           {messages.length === 0 && (
@@ -427,7 +425,7 @@ export default function Assistant() {
           <div className="chat-thread">
             {messages.length === 0 && (
               <div className="empty-state" style={{ margin: 'auto 0', border: 0 }}>
-                <h3>Start a fleet order or fault lookup</h3>
+                <h3>Start a fleet order</h3>
                 <p className="muted-sm">
                   Click a suggested prompt above to ask for 20 electric reach trucks for Ohio by March 1.
                 </p>
@@ -538,7 +536,8 @@ export default function Assistant() {
             <input
               type="text"
               className="input"
-              placeholder="Ask about truck availability, delivery dates, or fault manuals…"
+              placeholder="Ask about truck availability and delivery dates…"
+              aria-label="Message to the sales assistant"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={working}
